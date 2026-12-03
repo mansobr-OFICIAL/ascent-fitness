@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Ascent Fitness</title>
+  <meta name="description" content="Registro de treino de musculação, offline e sem conta.">
+  <meta name="theme-color" content="#0B0F16">
+  <style>html, body { background: #0B0F16; }</style><!-- fundo escuro antes do styles.css chegar: nada de branco ao abrir (28/11/2026) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="intro" aria-hidden="true"></div>
+  <script>
+    // Abertura (3,3 s): duas animações do logo que se alternam a cada vez que o app abre (1 Escalada, 3 Amanhecer).
+    // Qual foi a última fica em localStorage, numa chave própria (fora dos dados do app). Estilos em styles.css.
+    // Final das duas (pedido do André, 25/11/2026): o logo sobe e se transforma na silhueta do Cumes Dourados, encaixada na foto do
+    // cume no alto do Início. A forma é sempre a do Cumes Dourados, seja qual for o cume em uso: é o cume do logo.
+    // (02/12/2026) A animação fica parada no primeiro quadro (data-espera) até o app terminar de montar e chamar window.__abertura:
+    // antes, a montagem do Início disputava a linha principal com ela e os quadros pulavam. Se o app não chamar em 2,5 s, começa assim mesmo.
+    (function () { var i = document.getElementById('intro'); if (!i) return;
+      function bye() { if (i.parentNode) i.parentNode.removeChild(i); }
+      var q = location.search;
+      if (navigator.webdriver && q.indexOf('intro=1') < 0) return bye();
+      var v = '1', K = 'ascent.intro';
+      try { v = localStorage.getItem(K) === '1' ? '3' : '1'; localStorage.setItem(K, v); } catch (e) {}
+      var f = /[?&]iv=([13])/.exec(q); if (f) v = f[1]; // ?iv=1 ou ?iv=3 força uma delas (testes)
+      var P1 = 'M469,8 L751,508 Q575,392 478,197 Q463,180 449,197 L215,482 C170,535 95,562 8,570 Z';
+      var P1R = 'M469,8 L751,508 Q575,392 478,197 Q470.5,188.5 463.2,188.5 Z';
+      var P2 = 'M194,526 C262,470 330,392 381,343 C408,317 446,310 476,328 C540,356 604,410 661,456 C596,423 516,408 436,411 C366,414 286,488 194,526 Z';
+      var VB = 'viewBox="0 0 760 580"';
+      var defs = '<defs><linearGradient id="il" gradientUnits="userSpaceOnUse" x1="469" y1="8" x2="8" y2="570"><stop offset="0" stop-color="#F7D97A"/><stop offset=".45" stop-color="#E3BC4A"/><stop offset=".82" stop-color="#D4AF37"/><stop offset="1" stop-color="#E9C65C"/></linearGradient>'
+        + '<linearGradient id="ir" gradientUnits="userSpaceOnUse" x1="469" y1="8" x2="751" y2="508"><stop offset="0" stop-color="#E7BE4C"/><stop offset=".38" stop-color="#C99A2E"/><stop offset="1" stop-color="#8C6A1F"/></linearGradient>'
+        + '<linearGradient id="ic" gradientUnits="userSpaceOnUse" x1="194" y1="0" x2="661" y2="0"><stop offset="0" stop-color="#C9A033"/><stop offset=".42" stop-color="#F7D97A"/><stop offset=".6" stop-color="#D4AF37"/><stop offset="1" stop-color="#8C6A1F"/></linearGradient>'
+        + '<radialGradient id="if"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset=".25" stop-color="#FFF1BD" stop-opacity=".85"/><stop offset="1" stop-color="#F7D97A" stop-opacity="0"/></radialGradient></defs>';
+      var sym = '<path d="' + P1 + '" fill="url(#il)"/><path d="' + P1R + '" fill="url(#ir)"/><path d="' + P2 + '" fill="url(#ic)"/>';
+      var flare = '<g class="i-flare"><circle cx="469" cy="8" r="92" fill="url(#if)"/><ellipse cx="469" cy="8" rx="190" ry="5" fill="url(#if)"/><ellipse cx="469" cy="8" rx="5" ry="120" fill="url(#if)"/></g>';
+      var art = v === '3'
+        ? '<div class="i-sun"></div><svg ' + VB + '><path d="' + P1 + '" fill="#0B0F16"/><path d="' + P2 + '" fill="#0B0F16"/></svg><svg ' + VB + ' class="i-gold">' + defs + sym + '</svg><svg ' + VB + '>' + flare + '</svg>'
+        : '<svg ' + VB + ' class="i-fill">' + defs + sym + '</svg><svg ' + VB + '><path class="i-ln i-climb" pathLength="1" d="M8,570 L469,8"/>'
+          + '<path class="i-ln i-rest" pathLength="1" d="M469,8 L751,508 Q575,392 478,197 Q463,180 449,197 L215,482 C170,535 95,562 8,570"/>'
+          + '<path class="i-ln i-ln2" pathLength="1" d="' + P2 + '"/><path class="i-dot" pathLength="1" d="M8,570 L469,8"/>' + flare + '</svg>';
+      var s = Math.max(.8, Math.min(1.7, Math.min(window.innerWidth / 360, window.innerHeight / 700))) || 1; // o desenho foi feito para 360 de largura
+      i.className = 'iv' + v;
+      i.setAttribute('data-espera', '');
+      i.innerHTML = '<div class="i-stage"><div class="i-fit" style="transform:scale(' + s.toFixed(3) + ')"><div class="i-lift"><div class="i-logo">' + art + '</div><div class="i-word">Ascent Fitness</div><div class="i-tag">TREINO · EVOLUÇÃO · RESULTADO</div></div></div></div>';
+      i.addEventListener('animationend', function (e) { if (e.animationName === 'i-out' && e.target === i) bye(); });
+      i.addEventListener('pointerdown', function () { i.classList.add('skip'); setTimeout(bye, 220); });
+      // Silhueta do Cumes Dourados, em pontos da foto (1920 x 1080), no sentido dos ponteiros do relógio e começando onde começa a
+      // peça do logo que vira cada uma: a montanha inteira (do cume), a face de sombra (do cume) e a montanha da frente (da ponta esquerda).
+      var T = [[[1183,66],[1205,95],[1245,125],[1290,150],[1345,200],[1362,212],[1418,190],[1450,225],[1490,265],[1512,280],[1535,268],[1575,310],[1600,335],[1640,350],[1693,328],[1740,355],[1790,375],[1830,400],[1870,415],[1920,440],[1640,445],[1480,418],[1380,450],[1280,520],[1230,560],[1060,590],[900,545],[800,500],[700,455],[610,405],[640,385],[670,350],[700,345],[740,315],[780,280],[820,235],[855,205],[905,235],[925,232],[965,245],[1010,205],[1040,170],[1075,150],[1110,125],[1150,95]],
+        [[1183,66],[1205,95],[1245,125],[1290,150],[1345,200],[1362,212],[1418,190],[1450,225],[1490,265],[1512,280],[1535,268],[1575,310],[1600,335],[1560,430],[1480,418],[1380,450],[1280,520],[1230,560],[1150,400],[1205,285],[1198,180]],
+        [[0,548],[40,530],[130,475],[160,470],[230,450],[295,420],[340,435],[375,440],[420,415],[470,385],[512,368],[560,400],[620,430],[700,475],[780,520],[850,545],[900,560],[990,590],[1060,628],[880,600],[700,560],[560,520],[480,500],[380,540],[240,590],[100,625],[0,640]]];
+      function out() { if (i.parentNode) i.classList.add('out'); } // a tela de abertura some (o fim da animação tira ela da página)
+      function rs(p, n) { // n pontos igualmente espaçados ao longo do contorno fechado p
+        var L = [0], t = 0, k = 0, o = [], a, b, x;
+        for (x = 0; x < p.length; x++) { a = p[x]; b = p[(x + 1) % p.length]; t += Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])); L.push(t); }
+        for (x = 0; x < n; x++) { var d = t * x / n; while (L[k + 1] < d) k++; a = p[k]; b = p[(k + 1) % p.length]; var f = (d - L[k]) / ((L[k + 1] - L[k]) || 1); o.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+        return o;
+      }
+      var N = 72, locais = null;
+      function contornos() { // pontos das três peças do logo, nas medidas do desenho: calculados antes de a animação começar, para o encaixe não engasgar
+        return [].map.call(i.querySelectorAll('.i-fill > path, .i-gold > path'), function (el) { var len = el.getTotalLength(), o = [], k, p; for (k = 0; k < N; k++) { p = el.getPointAtLength(len * k / N); o.push([p.x, p.y]); } return o; });
+      }
+      function morph() {
+        if (!i.parentNode || i.classList.contains('skip')) return;
+        try {
+          var alvo = document.querySelector('.ctopo .cpalco'), src = i.querySelectorAll('.i-fill > path, .i-gold > path');
+          var r = alvo && alvo.getBoundingClientRect();
+          // sem a foto do cume do Início na tela (outra tela, cadastro, app ainda montando): sai como sempre saiu
+          if (!r || r.width < 80 || r.height < 30 || r.bottom < 0 || r.top > window.innerHeight || src.length < 3 || document.getElementById('welcome') || !window.requestAnimationFrame) return out();
+          var A = [], B = [], P = [], j, k, W = window.innerWidth, H = window.innerHeight, L0 = locais || contornos();
+          for (j = 0; j < 3; j++) { var m = src[j].getScreenCTM(), a = [];
+            for (k = 0; k < N; k++) { var pt = L0[j][k]; a.push([m.a * pt[0] + m.c * pt[1] + m.e, m.b * pt[0] + m.d * pt[1] + m.f]); }
+            A.push(a); B.push(rs(T[j], N).map(function (q) { return [r.left + q[0] / 1920 * r.width, r.top + q[1] / 1080 * r.height]; })); }
+          var g = function (id, x1, y1, x2, y2, st) { return '<linearGradient id="' + id + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '">' + st + '</linearGradient>'; };
+          var sv = document.createElement('div'); sv.className = 'i-morph';
+          sv.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '"><defs>'
+            + g('ml', .62, 0, 0, 1, '<stop offset="0" stop-color="#F7D97A"/><stop offset=".45" stop-color="#E3BC4A"/><stop offset=".82" stop-color="#D4AF37"/><stop offset="1" stop-color="#E9C65C"/>')
+            + g('mr', 0, 0, 1, 1, '<stop offset="0" stop-color="#E7BE4C"/><stop offset=".38" stop-color="#C99A2E"/><stop offset="1" stop-color="#8C6A1F"/>')
+            + g('mc', 0, 0, 1, 0, '<stop offset="0" stop-color="#C9A033"/><stop offset=".42" stop-color="#F7D97A"/><stop offset=".6" stop-color="#D4AF37"/><stop offset="1" stop-color="#8C6A1F"/>')
+            + '</defs><path fill="url(#ml)"/><path fill="url(#mr)"/><path fill="url(#mc)"/></svg>';
+          P = sv.querySelectorAll('path');
+          var draw = function (e) { for (j = 0; j < 3; j++) { var d = ''; for (k = 0; k < N; k++) d += (k ? 'L' : 'M') + (A[j][k][0] + (B[j][k][0] - A[j][k][0]) * e).toFixed(1) + ',' + (A[j][k][1] + (B[j][k][1] - A[j][k][1]) * e).toFixed(1); P[j].setAttribute('d', d + 'Z'); } };
+          draw(0); i.appendChild(sv); i.classList.add('morph'); // as três peças douradas tomam o lugar do logo, no mesmo ponto
+          var t0 = null, D = 780;
+          var step = function (ts) { if (!i.parentNode || i.classList.contains('skip')) return; if (t0 === null) t0 = ts;
+            var u = Math.min(1, (ts - t0) / D); draw(u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+            if (u < 1) requestAnimationFrame(step); else setTimeout(out, 140); };
+          requestAnimationFrame(step);
+        } catch (e) { out(); }
+      }
+      var calmo = false; try { calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      var comecou = false;
+      function vai() { // solta a animação: os relógios do encaixe e da rede de segurança contam daqui
+        if (comecou || !i.parentNode) return; comecou = true;
+        if (!calmo) { try { locais = contornos(); } catch (e) {} }
+        i.removeAttribute('data-espera');
+        setTimeout(bye, 4000); // rede de segurança
+        if (!calmo) setTimeout(morph, 2200); // com movimento reduzido a abertura é curta e sai sozinha (styles.css)
+      }
+      window.__abertura = vai; // o app chama quando terminou de montar (js/app.js, liberaAbertura)
+      setTimeout(vai, 2500); // app demorando ou com erro: começa assim mesmo
+    })();
+  </script>
+  <script>
+    // Inicialização segura (roda antes de tudo): registra erros, limpa Service Workers/caches antigos do APK
+    // e, se a tela não montar em alguns segundos, mostra um painel de diagnóstico em vez de uma tela vazia.
+    (function () {
+      window.APP_VERSION_BOOT = 'v1.0.24'; // carimbado por scripts/prepare-web.sh
+      var boot = window.__boot = { errors: [] };
+      function add(m) { boot.errors.push(String(m).slice(0, 400)); }
+      window.addEventListener('error', function (e) {
+        add((e.message || 'erro') + (e.filename ? ' @ ' + String(e.filename).split('/').pop() + ':' + e.lineno : ''));
+        if (e.target && e.target.src) add('falha ao carregar ' + e.target.src);
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) { add('promessa: ' + (e.reason && e.reason.message || e.reason)); });
+
+      var APK = location.protocol === 'https:' && location.hostname === 'localhost';
+      function clean(thenReload) {
+        var p = window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
+        var q = navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })).then(function () { return rs.length; }); }) : Promise.resolve(0);
+        return Promise.all([q, p]).then(function (r) { if (thenReload) location.reload(); return r[0]; });
+      }
+      window.__cleanCaches = clean;
+      // APK: apaga Service Worker e caches de versões antigas (uma única vez por sessão, sem laço de reinício)
+      if (APK && window.caches) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); }); // o app não usa caches no APK
+      if (APK && navigator.serviceWorker && !sessionStorage.getItem('swCleaned')) {
+        sessionStorage.setItem('swCleaned', '1');
+        clean(false).then(function (n) { if (n > 0) location.reload(); });
+      }
+
+      window.showBootError = function (extra) {
+        if (document.getElementById('bootfail')) return;
+        var d = document.createElement('div'); d.id = 'bootfail';
+        d.style.cssText = 'position:fixed;inset:0;z-index:99;background:#0B0F16;color:#FFFFFF;font:15px/1.45 system-ui,sans-serif;padding:20px;overflow:auto';
+        var errs = boot.errors.concat(extra ? [String(extra)] : []).slice(0, 8).map(function (e) { return '<li style="margin:6px 0;word-break:break-word">' + String(e).replace(/</g, '&lt;') + '</li>'; }).join('') || '<li>sem mensagem de erro</li>';
+        var btn = 'display:block;width:100%;margin:10px 0;padding:14px;border-radius:14px;border:0;font:inherit;font-weight:700;background:#20D7DF;color:#0B0F16';
+        d.innerHTML = '<h2 style="margin:0 0 6px">O Ascent Fitness não conseguiu abrir</h2><p style="color:#8FA0AE;margin:0 0 10px">Seus dados não foram apagados. Envie esta tela (print) para eu corrigir.</p>' +
+          '<p style="margin:0;color:#8FA0AE;font-size:13px">' + (window.APP_VERSION_BOOT || '') + ' ' + navigator.userAgent + '</p><ul style="padding-left:18px">' + errs + '</ul>' +
+          '<button id="bf1" style="' + btn + '">Tentar de novo</button>' +
+          '<button id="bf2" style="' + btn + ';background:#1F2E3A;color:#FFFFFF">Limpar cache do app e tentar de novo</button>' +
+          '<button id="bf3" style="' + btn + ';background:#1F2E3A;color:#FFFFFF">Exportar meus dados (backup)</button>';
+        document.body.appendChild(d);
+        document.getElementById('bf1').onclick = function () { location.reload(); };
+        document.getElementById('bf2').onclick = function () { try { localStorage.removeItem('academinha.ui'); } catch (e) {} clean(true); };
+        document.getElementById('bf3').onclick = function () {
+          var o = {}; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k.indexOf('academinha') === 0) o[k] = localStorage.getItem(k); } } catch (e) {}
+          var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: 'application/json' })); a.download = 'academinha-dados-brutos.json'; document.body.appendChild(a); a.click();
+        };
+      };
+      setTimeout(function () { var v = document.getElementById('view'); if (!v || !v.children.length) window.showBootError(); }, 5000);
+    })();
+  </script>
+  <main id="view" aria-live="polite"></main>
+
+  <div id="rest" hidden>
+    <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+      <circle cx="24" cy="24" r="20" class="rtrack"/>
+      <circle cx="24" cy="24" r="20" id="restRing" class="rring" transform="rotate(-90 24 24)"/>
+    </svg>
+    <div class="rtext"><small>Descanso</small><b id="restTime">0:00</b></div>
+    <span class="rctl">
+      <button class="btn small" data-action="rest-sub">−15s</button>
+      <button class="btn small" data-action="rest-add">+15s</button>
+      <button class="btn small ghost" data-action="rest-skip">Pular</button>
+    </span>
+    <button class="btn small rmini" data-action="rest-mini" aria-label="Recolher o relógio de descanso">▾</button>
+  </div>
+
+  <nav aria-label="Principal">
+    <a href="#/inicio" data-r="inicio"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10.5V20h13v-9.5"/><path d="M9.5 20v-5.5h5V20"/></svg>Início</a>
+    <a href="#/rotinas" data-r="rotinas"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 3.5v3M16 3.5v3M4 9.5h16"/><path d="m8.5 14.5 2.3 2.3 4.7-4.7"/></svg>Rotina</a>
+    <a href="#/treino" data-r="treino"><svg viewBox="0 0 24 24"><path d="M7 6.5v11M17 6.5v11M3.5 9.5v5M20.5 9.5v5M7 12h10"/></svg>Treino<i id="navdot" hidden></i><b id="navrest" hidden></b></a>
+    <a href="#/recuperar" data-r="recuperar"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.5-7-9a4 4 0 0 1 7-2.7A4 4 0 0 1 19 11c0 4.5-7 9-7 9Z"/><path d="M8.5 12h2l1.2-2 1.6 4 1.2-2h1.5"/></svg>Recuperar</a>
+    <a href="#/resumo" data-r="resumo"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M7 16.5v-4M12 16.5V6M17 16.5V9.5"/></svg>Resumo</a>
+    <a href="#/corpo" data-r="corpo"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.6" r="2.1"/><path d="M6.5 9c3.4 1.3 7.6 1.3 11 0"/><path d="M9.6 9.8 9 15l1 6M14.4 9.8 15 15l-1 6"/></svg>Corpo</a>
+  </nav>
+
+  <dialog id="dlg"><div id="dlgbody"></div></dialog>
+  <!-- pergunta de sim ou não, por cima de qualquer folha (02/12/2026) -->
+  <dialog id="ask"><div id="askbody"></div></dialog>
+  <div id="toast" role="status" hidden></div>
+  <div id="burst" aria-hidden="true" hidden></div>
+  <div id="baque" role="dialog" aria-modal="true" aria-label="Nova conquista" hidden></div>
+  <!-- O app só funciona em pé (01/12/2026). O APK e o iPhone travam em retrato; este aviso cobre o navegador com o celular deitado. -->
+  <div id="girar" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg><b>Gire o celular</b><span>O Ascent Fitness funciona só na vertical.</span></div>
+
+  <noscript>O Ascent Fitness precisa de JavaScript.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

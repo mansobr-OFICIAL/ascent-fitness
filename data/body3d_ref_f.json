@@ -1,0 +1,176 @@
+{
+ "source": "Female muscles base mesh, horanbeckman (Sketchfab), CC BY 4.0",
+ "unit": "mm",
+ "girthMm": {
+  "upperArmR": 221,
+  "forearmR": 211,
+  "thighR": 447,
+  "calfR": 297,
+  "upperArmL": 221,
+  "forearmL": 211,
+  "thighL": 447,
+  "calfL": 297,
+  "chest": 597,
+  "neck": 306
+ },
+ "levelMm": {
+  "upperArmR": 1080.4,
+  "forearmR": 928.4,
+  "thighR": 523,
+  "calfR": 260,
+  "upperArmL": 1080.4,
+  "forearmL": 928.4,
+  "thighL": 523,
+  "calfL": 260,
+  "chest": 1081,
+  "neck": 1321
+ },
+ "axes": {
+  "upperArmR": {
+   "c": [
+    -153.3,
+    -64.6,
+    1104.6
+   ],
+   "a": [
+    0.2787,
+    0.04611,
+    0.95927
+   ]
+  },
+  "forearmR": {
+   "c": [
+    -213.2,
+    -105.3,
+    896.1
+   ],
+   "a": [
+    0.1377,
+    0.27476,
+    0.9516
+   ]
+  },
+  "thighR": {
+   "c": [
+    -75.9,
+    -89.3,
+    619.4
+   ],
+   "a": [
+    -0.1346,
+    0.00286,
+    0.9909
+   ]
+  },
+  "calfR": {
+   "c": [
+    -57.8,
+    -58.6,
+    275.8
+   ],
+   "a": [
+    -0.05698,
+    -0.10387,
+    0.99296
+   ]
+  },
+  "upperArmL": {
+   "c": [
+    153.3,
+    -64.6,
+    1104.8
+   ],
+   "a": [
+    -0.27822,
+    0.04631,
+    0.9594
+   ]
+  },
+  "forearmL": {
+   "c": [
+    213.3,
+    -105.4,
+    896
+   ],
+   "a": [
+    -0.13764,
+    0.27462,
+    0.95165
+   ]
+  },
+  "thighL": {
+   "c": [
+    75.9,
+    -89.4,
+    619.3
+   ],
+   "a": [
+    0.13459,
+    0.00246,
+    0.9909
+   ]
+  },
+  "calfL": {
+   "c": [
+    57.7,
+    -58.6,
+    275.7
+   ],
+   "a": [
+    0.05698,
+    -0.10388,
+    0.99296
+   ]
+  },
+  "chest": {
+   "c": [
+    0.2,
+    -79.9,
+    1138.1
+   ],
+   "a": [
+    0,
+    0,
+    1
+   ]
+  },
+  "neck": {
+   "c": [
+    0.1,
+    -108.5,
+    1367.4
+   ],
+   "a": [
+    0,
+    0,
+    1
+   ]
+  }
+ },
+ "volumeMl": {
+  "abdutores": 1011,
+  "gluteos": 3270,
+  "ombros": 2650,
+  "costas": 3999,
+  "trapezio": 2361,
+  "panturrilha": 5503,
+  "posterior": 2332,
+  "pescoco": 572,
+  "quadriceps": 5360,
+  "peito": 3336,
+  "adutores": 3607,
+  "antebraco": 1677,
+  "abdomen": 3088,
+  "triceps": 1307,
+  "biceps": 1489,
+  "lombar": 1105
+ },
+ "unscaled": [
+  "chest"
+ ],
+ "unscaledNote": "tórax sem escala pela fita: a fita de peito passa sobre a mama e o modelo mede só músculo",
+ "girthNote": "coxa: 447 mm, circunferência muscular de uma mulher típica (fita de ~53 cm menos π × dobra de ~28 mm, a 1,62 m), escalada para a estatura do modelo; ESTIMATIVA. A malha mede menos (coxas finas).",
+ "volumeNote": "volumes de data/body3d_ref.json (proporções do masculino; as peças deste modelo não medem volume de músculo)",
+ "statureMm": 1640,
+ "statureNote": "topo da cabeça e sola do modelo (sola ~2 cm abaixo do músculo mais baixo)"
+}

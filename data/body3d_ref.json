@@ -1,0 +1,170 @@
+{
+ "source": "Male Full Body Ecorche, Diego Luján García (Sketchfab), CC BY 4.0",
+ "unit": "mm",
+ "girthMm": {
+  "upperArmR": 365,
+  "forearmR": 267,
+  "thighR": 445,
+  "calfR": 358,
+  "upperArmL": 365,
+  "forearmL": 267,
+  "thighL": 445,
+  "calfL": 357,
+  "chest": 999,
+  "neck": 345
+ },
+ "levelMm": {
+  "upperArmR": 1141.3,
+  "forearmR": 971.1,
+  "thighR": 565,
+  "calfR": 255,
+  "upperArmL": 1141.3,
+  "forearmL": 971.1,
+  "thighL": 565,
+  "calfL": 255,
+  "chest": 1160,
+  "neck": 1420
+ },
+ "axes": {
+  "upperArmR": {
+   "c": [
+    -221.6,
+    -20.6,
+    1143.3
+   ],
+   "a": [
+    0.28973,
+    -0.17561,
+    0.94086
+   ]
+  },
+  "forearmR": {
+   "c": [
+    -288.1,
+    -43.4,
+    900.6
+   ],
+   "a": [
+    0.09928,
+    0.36386,
+    0.92615
+   ]
+  },
+  "thighR": {
+   "c": [
+    -97.9,
+    -87.3,
+    594.7
+   ],
+   "a": [
+    0.00803,
+    -0.10997,
+    0.9939
+   ]
+  },
+  "calfR": {
+   "c": [
+    -121.1,
+    -46,
+    164.8
+   ],
+   "a": [
+    0.02323,
+    0.04964,
+    0.9985
+   ]
+  },
+  "upperArmL": {
+   "c": [
+    221.1,
+    -20.1,
+    1143.3
+   ],
+   "a": [
+    -0.28978,
+    -0.17313,
+    0.9413
+   ]
+  },
+  "forearmL": {
+   "c": [
+    291.2,
+    -50.8,
+    879.5
+   ],
+   "a": [
+    -0.09366,
+    0.34997,
+    0.93207
+   ]
+  },
+  "thighL": {
+   "c": [
+    97.3,
+    -87.1,
+    592.9
+   ],
+   "a": [
+    -0.01192,
+    -0.10768,
+    0.99411
+   ]
+  },
+  "calfL": {
+   "c": [
+    121.6,
+    -45.4,
+    168.1
+   ],
+   "a": [
+    -0.02157,
+    0.04348,
+    0.99882
+   ]
+  },
+  "chest": {
+   "c": [
+    1.4,
+    -61.3,
+    1209.8
+   ],
+   "a": [
+    0,
+    0,
+    1
+   ]
+  },
+  "neck": {
+   "c": [
+    0.3,
+    -94.5,
+    1404.8
+   ],
+   "a": [
+    0,
+    0,
+    1
+   ]
+  }
+ },
+ "volumeMl": {
+  "abdutores": 1011,
+  "gluteos": 3270,
+  "ombros": 2650,
+  "costas": 3999,
+  "trapezio": 2361,
+  "panturrilha": 5503,
+  "posterior": 2332,
+  "pescoco": 572,
+  "quadriceps": 5360,
+  "peito": 3336,
+  "adutores": 3607,
+  "antebraco": 1677,
+  "abdomen": 3088,
+  "triceps": 1307,
+  "biceps": 1489,
+  "lombar": 1105
+ },
+ "statureMm": 1751,
+ "statureNote": "topo da cabeça e sola do modelo (sola ~2 cm abaixo do músculo mais baixo)"
+}
