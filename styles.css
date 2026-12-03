@@ -985,8 +985,6 @@ header.top { position: sticky; top: 0; z-index: 8; margin: calc(-14px - env(safe
    Cores fixas de propósito: a abertura é da marca e não muda com o tema. Medidas em px para 360 de largura; o script
    aplica a escala em .i-fit. */
 #intro { position: fixed; inset: 0; z-index: 99999; background: #0B0F16; overflow: hidden; }
-/* parada no primeiro quadro até o app terminar de montar por baixo (02/12/2026: sem isso os quadros pulavam) */
-#intro[data-espera] *, #intro[data-espera] .i-stage::before { animation-play-state: paused !important; }
 #intro.out { animation: i-out .34s ease forwards; } /* 25/11/2026: quem manda sair é o script do index.html, depois do encaixe do logo no cume */
 #intro.skip { animation: i-out .2s ease forwards; }
 /* o final: o logo vira a silhueta do Cumes Dourados e pousa na foto do alto do Início; o fundo clareia para a foto aparecer por baixo */

@@ -126,7 +126,7 @@ const APP_VERSION = '1.0.24'; // manter igual ao versionName em android/app/buil
 window.APP_VERSION_BOOT = 'v' + APP_VERSION;
 let st = S.load();
 if (HI.linkRoutines(st.sessions, st.routines)) S.save(); // treinos importados antes (sem rotina) passam a contar como rotina feita
-let lib = { q: '', muscle: null, not: [], cat: '', mine: true, fav: false, notas: false, limit: 60 }; // not: músculos excluídos (2º toque no botão do músculo)
+let lib = { q: '', muscle: null, not: [], cat: '', mine: true, fav: false, limit: 60 }; // not: músculos excluídos (2º toque no botão do músculo)
 let sum = { mode: 'week', ref: Date.now() };
 /** Aba do Resumo (22/11/2026): 'stats' (números e gráfico), 'corpo' (músculos treinados) ou 'geral' (calendário, treinos e conquistas do período). */
 let stab = 'stats';
@@ -135,18 +135,18 @@ let exTab = 'mes'; // período dos marcos na ficha do exercício
 let exHistN = 8; // quantos treinos do histórico do exercício aparecem
 let genSel = new Set();
 let pickCb = null;
-let pickCtx = { title: '', mine: false, q: '', chips: {}, notas: false };
+let pickCtx = { title: '', mine: false, q: '', chips: {} };
 /** Busca de exercício para adicionar (ao treino ou a uma rotina). Tocar num exercício abre o cartão dele antes de adicionar. */
 // Atalhos da busca ao adicionar exercício: mostram o que a busca entende (tocar preenche a busca; tocar de novo limpa).
 const PICK_QUICK = ['Cardio', 'Em casa', 'Halteres', 'Máquinas', 'Pernas', 'Braços', 'Core', 'Alongamento'];
 // 26/11/2026 (pedido do André): cada atalho tem 3 toques (liga, exclui da busca, desliga), vários ao mesmo tempo e junto com o texto (busca.js).
-const pickQuick = (chips, notas) => `<div class="chips pquick"><button class="chip${notas ? ' on' : ''}" data-action="pick-notas" aria-pressed="${!!notas}">Com notas</button>${PICK_QUICK.map((t) => BU.chipHtml('pick-q', t, chips?.[t])).join('')}</div>`;
+const pickQuick = (chips) => `<div class="chips pquick">${PICK_QUICK.map((t) => BU.chipHtml('pick-q', t, chips?.[t])).join('')}</div>`;
 /** Lista do diálogo de adicionar exercício: texto + atalhos. Com texto ou atalho, a lista deixa de se limitar ao "meu equipamento". */
-const pickFilter = () => ({ q: pickCtx.q, chips: pickCtx.chips, notas: pickCtx.notas, mine: pickCtx.q || BU.chipsOn(pickCtx.chips) || pickCtx.notas ? false : pickCtx.mine });
-function openPick(title, mine, q = '', chips = {}, notas = false) {
-  pickCtx = { title, mine, q, chips, notas };
+const pickFilter = () => ({ q: pickCtx.q, chips: pickCtx.chips, mine: pickCtx.q || BU.chipsOn(pickCtx.chips) ? false : pickCtx.mine });
+function openPick(title, mine, q = '', chips = {}) {
+  pickCtx = { title, mine, q, chips };
   openModal(`<h2>${esc(title)}</h2><div class="sbox"><input id="pq" class="search" type="search" placeholder="Nome, músculo, cardio, halter…" autocomplete="off" value="${esc(q)}" aria-label="Buscar exercício"></div>
-    <div id="pquick">${pickQuick(chips, notas)}</div>
+    <div id="pquick">${pickQuick(chips)}</div>
     <div id="plist" class="plist">${exList(pickFilter(), 'pick', 40)}</div>`);
 }
 /** Anotações do exercício (26/11/2026): cada uma com dia, hora e o treino em que foi escrita. */
@@ -350,25 +350,6 @@ function openModal(html) {
   if (document.documentElement.classList.contains('motion')) requestAnimationFrame(() => countAll($('#dlgbody')));
 }
 const closeModal = () => { const d = $('#dlg'); if (d.open) d.close(); };
-/** Pergunta de sim ou não com a cara do app (02/12/2026, pedido do André: o confirm() do sistema não tem a cara do app). Fica numa folha própria
- *  (#ask), por cima da que estiver aberta. Devolve uma promessa: true no botão principal; false no outro botão, no Esc, no Voltar ou ao tocar fora. */
-let askRes = null;
-function askApp(titulo, texto, { ok = 'Descartar', no = 'Voltar' } = {}) {
-  return new Promise((res) => {
-    askEnd(false); askRes = res; const d = $('#ask');
-    $('#askbody').innerHTML = `<h2>${esc(titulo)}</h2><p class="hint">${esc(texto)}</p>
-      <div class="rmud"><button class="btn primary block danger" data-action="ask-ok">${esc(ok)}</button><button class="btn outline block" data-action="ask-no">${esc(no)}</button></div>`;
-    if (!d.open) d.showModal();
-  });
-}
-const askEnd = (v) => { const r = askRes; askRes = null; r?.(v); };
-const askClose = () => { const d = $('#ask'); if (d.open) d.close(); };
-/** Com um treino em andamento, pergunta antes de começar outro; aceitando, descarta o atual e segue. */
-function trocarDeTreino(segue) {
-  const a = st.active;
-  askApp('Já tem um treino em andamento', 'Descartá-lo e começar este?', { ok: 'Descartar e começar', no: 'Continuar o atual' })
-    .then((ok) => { if (ok && st.active === a) { RT.remove(a.id); st.active = null; rest = null; N.cancelRest(); S.save(); segue(); } });
-}
 
 /* ---------- componentes ---------- */
 
@@ -399,15 +380,14 @@ function exRow(ex, action) {
  * além do nome e do músculo principal, entende categoria ("cardio"), equipamento, grupo e várias palavras. Quem já
  * aparecia com a regra antiga continua na frente e na mesma ordem.
  */
-function filterEx({ q, muscle, cat, mine, fav, chips, not, notas }) {
+function filterEx({ q, muscle, cat, mine, fav, chips, not }) {
   const base = EXERCISES.filter((e) => {
     if (fav && !st.fav[e.id]) return false;
-    if (notas && !NT.tem(st.noteLog, st.notes, e.id)) return false; // "Com notas" (02/12/2026): só o que tem anotação, de qualquer equipamento
     if (muscle && e.primary !== muscle && !e.secondary.includes(muscle)) return false;
     if (not?.length && not.includes(e.primary)) return false; // músculo excluído (2º toque no botão do músculo, aba Exercícios)
     if (chips && !BU.chipOk(e, chips)) return false; // atalhos de 3 toques (busca.js)
     if (cat && e.cat !== cat) return false;
-    if (mine && !notas && !e.equip.every((x) => st.settings.equipment.includes(x))) return false;
+    if (mine && !e.equip.every((x) => st.settings.equipment.includes(x))) return false;
     return true;
   }).sort((a, b) => (!!b.cues - !!a.cues) || (a.primary === muscle ? -1 : 0) - (b.primary === muscle ? -1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
   return BU.rank(base, q || '');
@@ -419,7 +399,7 @@ function exList(f, action = 'open-ex', limit = 60) {
   const more = l.length > limit ? `<button class="btn block ghost" data-action="more">Mostrar mais (${l.length - limit})</button>` : '';
   const und = BU.parse(f.q || '').labels; // o que a busca entendeu além do nome ("Cardio", "Halteres")
   const cn = BU.chipNames(f.chips); const sem = [...cn.out, ...(f.not || []).map((m) => MUSCLES[m])]; // atalhos excluídos: "sem Pernas"
-  const mais = [...(f.notas ? ['com notas'] : []), ...cn.in, ...und]; const txt = [...mais.map(esc), ...sem.map((n) => `sem ${esc(n)}`)].join(', ');
+  const mais = [...cn.in, ...und]; const txt = [...mais.map(esc), ...sem.map((n) => `sem ${esc(n)}`)].join(', ');
   return `<div class="lcount">${l.length} exercício${l.length === 1 ? '' : 's'}${txt ? ` · <span class="lund">${txt}</span>` : ''}</div>` + l.slice(0, limit).map((e) => exRow(e, action)).join('') + more;
 }
 
@@ -2116,8 +2096,7 @@ function biblioteca() {
     <div class="chips">${[['', 'Todos'], ...Object.entries(MUSCLES)].map(([k, v]) =>
     `<button class="chip ${k === '' ? (!lib.muscle && !lib.not.length ? 'on' : '') : lib.muscle === k ? 'on' : lib.not.includes(k) ? 'exc' : ''}" data-action="chip" data-m="${k}" aria-pressed="${k !== '' && lib.not.includes(k) ? 'mixed' : (k === '' ? !lib.muscle && !lib.not.length : lib.muscle === k)}"${k && lib.not.includes(k) ? ` aria-label="${v} (excluído; toque para desligar)"` : ''}>${v}</button>`).join('')}</div>
     <div class="row gap2">${cats}
-      <button class="chip ${lib.fav ? 'on' : ''}" data-action="favfilter">★ Favoritos</button>
-      <button class="chip ${lib.notas ? 'on' : ''}" data-action="notesfilter" aria-pressed="${lib.notas}">${ic('note')} Com notas</button></div>
+      <button class="chip ${lib.fav ? 'on' : ''}" data-action="favfilter">★ Favoritos</button></div>
     <label class="toggle"><input type="checkbox" id="mine" ${lib.mine ? 'checked' : ''}> Só meu equipamento</label>
     <details class="card" id="libbody" data-heat="${heatKeys()}" ${lib.bodyOpen ? 'open' : ''}><summary>Filtrar pelo corpo</summary>${bodyView(libColors(), { selected: lib.muscle, rotate: true, over: libPills() })}
       ${gradbar()}<div class="row gradlbl"><small>Não treinado</small><small>Pouco</small><small>Muito</small></div>
@@ -2999,7 +2978,7 @@ function pausaTreino(a, pausar, now = Date.now()) {
 }
 
 function startWorkout(name, routineId, entries, extra = {}) {
-  if (st.active) { trocarDeTreino(() => startWorkout(name, routineId, entries, extra)); return; } // rede de segurança: os toques que começam treino perguntam antes (INICIA)
+  if (st.active && !confirm('Já existe um treino em andamento. Descartá-lo e começar outro?')) return;
   // planned: séries de trabalho do plano ao começar (base da nota do treino; exercício acrescentado depois não aumenta)
   const planned = entries.reduce((n, e) => n + SR.plannedCount(e.sets), 0); // o par D+E conta 1
   st.active = { id: S.uid(), name, routineId, start: Date.now(), paused: false, pausedMs: 0, entries, planned, ...extra };
@@ -3011,12 +2990,12 @@ function startWorkout(name, routineId, entries, extra = {}) {
 function finish() {
   const a = st.active;
   if (!a.entries.some((e) => e.sets.some((x) => x.done))) {
-    askApp('Descartar o treino?', 'Nenhuma série foi concluída.').then((ok) => { if (ok && st.active === a) { RT.remove(a.id); st.active = null; S.save(); render(); } });
+    if (confirm('Nenhuma série concluída. Descartar este treino?')) { st.active = null; S.save(); render(); }
     return;
   }
   if (WOD.skipsFinishCheck(a)) { // AMRAP: a rodada incompleta é normal, então não pergunta por séries faltando
     if (WOD.completedRounds(a) > 0) return finishOk('A rodada que ficou pela metade é normal no AMRAP e não conta.');
-    askApp('Descartar o treino?', 'Nenhuma rodada completa: o AMRAP não conta XP nem entra no histórico.').then((ok) => { if (ok && st.active === a) { RT.remove(a.id); st.active = null; S.save(); render(); } });
+    if (confirm('Nenhuma rodada completa: o AMRAP não conta XP nem entra no histórico. Descartar este treino?')) { st.active = null; S.save(); render(); }
     return;
   }
   const pend = a.entries.map((e) => ({ ex: BY_ID[e.ex], n: e.sets.filter((x) => !x.done && !x.warm && !x.skip).length })).filter((x) => x.n > 0);
@@ -3672,13 +3651,12 @@ const actions = {
   'rec-muscle'(b) { location.hash = `#/musculo/${b.dataset.m}/r`; }, // igual a tocar no músculo do corpo: o que gerou a fadiga
   'bk-all'() { document.querySelectorAll('.bkopt input').forEach((c) => { c.checked = true; }); bkCount(); },
   'bk-none'() { document.querySelectorAll('.bkopt input').forEach((c) => { c.checked = false; }); bkCount(); },
-  async 'bk-go'() {
+  'bk-go'() {
     const keys = [...document.querySelectorAll('.bkopt input:checked')].map((c) => c.value);
     if (!keys.length || !bkInfo) return;
     const names = bkInfo.groups.filter((g) => keys.includes(g.key)).map((g) => g.label.toLowerCase()).join(', ');
-    const info = bkInfo;
-    if (!(await askApp('Restaurar backup?', `Substitui no aparelho: ${names}. O que você não marcou fica como está.`, { ok: 'Restaurar' })) || bkInfo !== info) return;
-    st = S.restoreBackup(info, keys); bkInfo = null;
+    if (!confirm(`Restaurar: ${names}? Isso substitui estas partes no aparelho; o que você não marcou fica como está.`)) return;
+    st = S.restoreBackup(bkInfo, keys); bkInfo = null;
     if (st.onboarded === false) { st.onboarded = true; st.tour = { done: true, seen: {} }; S.save(); }
     closeModal(); toast('Backup restaurado'); render();
   },
@@ -3705,12 +3683,12 @@ const actions = {
     if (!livreOk()) { st.livre = { id: LIVRE, name: 'Treino livre', items: [] }; S.save(); }
     location.hash = `#/rotina/${LIVRE}`;
   },
-  async 'edit-start'(b) { // Editar antes de iniciar: copia os exercícios do treino para a montagem (a rotina não muda)
+  'edit-start'(b) { // Editar antes de iniciar: copia os exercícios do treino para a montagem (a rotina não muda)
     const sx = b.dataset.sess ? st.sessions.find((x) => x.id === b.dataset.sess) : null;
     const r = st.routines.find((x) => x.id === b.dataset.id); if (r?.wod || (!r && !sx)) return;
     const l = livreOk(); const mesmo = l?.ed && (r ? l.routineId === r.id : l.sess === sx.id);
     if (!mesmo) {
-      if (livreN() && !(await askApp(l.ed ? 'Descartar as mudanças?' : 'Descartar o treino livre?', l.ed ? `As mudanças em "${l.name}" saem para editar este treino.` : 'O treino livre montado sai para editar este treino.', { ok: 'Descartar e editar' }))) return;
+      if (livreN() && !confirm(l.ed ? `Descartar as mudanças em "${l.name}" e editar este treino?` : 'Você tem um treino livre montado. Descartar a montagem e editar este treino?')) return;
       let items;
       if (r) { const fase = idsSubida().has(r.id) ? faseSubida() : null; items = r.items.filter((i) => BY_ID[i.ex]).map((i) => ({ ...structuredClone(i), sets: i.pq && fase ? PLN.seriesNaFase(i.sets, fase) : i.sets })); }
       else items = sx.entries.filter((en) => BY_ID[en.ex] && en.sets.some((x) => x.done)).map((en) => ({ ex: en.ex, sets: en.sets.filter((x) => !x.warm && x.done).length || 1, min: en.min || 8, max: en.max || 12 }));
@@ -3725,8 +3703,8 @@ const actions = {
     startWorkout(l.name || 'Treino livre', rid, items.map((i) => comCarga(withMeta(newEntryU(i.ex, i.sets, i.min, i.max, i.plan), i), i)));
     if (st.active && st.active !== antes) { delete st.livre; S.save(); } // começou: a montagem já virou o treino
   },
-  async 'livre-discard'() {
-    const l = livreOk(); if (l?.items.length && !(await askApp(l.ed ? 'Descartar as mudanças?' : 'Descartar o treino livre?', l.ed ? 'O treino volta como era.' : 'O que você montou será apagado.'))) return;
+  'livre-discard'() {
+    const l = livreOk(); if (l?.items.length && !confirm(l.ed ? 'Descartar as mudanças deste treino?' : 'Descartar o treino livre que você montou?')) return;
     delete st.livre; S.save(); location.hash = '#/treino';
   },
   finish,
@@ -3928,9 +3906,7 @@ const actions = {
   'go-badge'(b) { closeModal(); location.hash = b.dataset.id ? `#/conquistas/${b.dataset.id}` : '#/conquistas'; },
   'av-hora'(b) { const c = AV.cfgDe(st.settings.avisos); const k = b.dataset.k === 'noite' ? 'noite' : 'dia'; st.settings.avisos = { ...c, [k]: (c[k] + +b.dataset.d + 24) % 24 }; S.save(); rerender(); avisosNow(); }, // hora de um lembrete do Android, de 0h a 23h, dando a volta
   'goal-adj'(b) { st.settings.weekGoal = Math.max(1, Math.min(7, (st.settings.weekGoal || 4) + +b.dataset.d)); st.goalLog = BD.logGoal(st.goalLog, st.settings.weekGoal); S.save(); rerender(); }, // a meta nova vale desta semana em diante
-  cancel() { const a = st.active; askApp('Descartar o treino?', 'O que você fez neste treino não será salvo.', { ok: 'Descartar treino', no: 'Continuar treinando' }).then((ok) => { if (ok && st.active === a) { RT.remove(a.id); st.active = null; rest = null; N.cancelRest(); S.save(); render(); } }); },
-  'ask-ok'() { askEnd(true); askClose(); },
-  'ask-no'() { askEnd(false); askClose(); },
+  cancel() { if (confirm('Descartar o treino em andamento?')) { RT.remove(st.active.id); st.active = null; rest = null; N.cancelRest(); S.save(); render(); } },
   'tech-open'(b) { openModal(techHtml(st.active.entries[+b.dataset.ei].ex, +b.dataset.ei)); },
   'tech-info'(b) { openModal(techHtml(b.dataset.id, null)); },
   'tech-set'(b) {
@@ -4085,10 +4061,10 @@ const actions = {
   },
   pick(b) { pickPreview(b.dataset.id); }, // toca no exercício: abre o cartão com a descrição para decidir
   'pick-add'(b) { pickCb?.(b.dataset.id); },
-  'pick-back'() { openPick(pickCtx.title, pickCtx.mine, pickCtx.q, pickCtx.chips, pickCtx.notas); },
+  'pick-back'() { openPick(pickCtx.title, pickCtx.mine, pickCtx.q, pickCtx.chips); },
   'pick-q'(b) { // atalho da busca: 1º toque liga, 2º exclui, 3º desliga; os outros atalhos e o texto continuam valendo
     pickCtx.chips = BU.cycleChip(pickCtx.chips, b.dataset.q);
-    RX.mantem($('#pquick'), () => { $('#pquick').innerHTML = pickQuick(pickCtx.chips, pickCtx.notas); }); // a fileira não volta ao primeiro atalho (30/11/2026)
+    RX.mantem($('#pquick'), () => { $('#pquick').innerHTML = pickQuick(pickCtx.chips); }); // a fileira não volta ao primeiro atalho (30/11/2026)
     $('#plist').innerHTML = exList(pickFilter(), 'pick', 40);
   },
   close: closeModal,
@@ -4198,12 +4174,6 @@ const actions = {
     lib.limit = 60; render();
   },
   favfilter() { lib.fav = !lib.fav; lib.limit = 60; render(); },
-  notesfilter() { lib.notas = !lib.notas; lib.limit = 60; render(); },
-  'pick-notas'() { // atalho "Com notas" da busca ao adicionar: liga e desliga, junto com o texto e os outros atalhos
-    pickCtx.notas = !pickCtx.notas;
-    RX.mantem($('#pquick'), () => { $('#pquick').innerHTML = pickQuick(pickCtx.chips, pickCtx.notas); });
-    $('#plist').innerHTML = exList(pickFilter(), 'pick', 40);
-  },
   'cat-open'() { openModal(catSheet()); },
   'cat-set'(b) { lib.cat = CATEGORIES[b.dataset.k] ? b.dataset.k : ''; lib.limit = 60; closeModal(); render(); },
   'lib-heat'(b) { // troca o período do mapa de calor sem remontar a tela (o 3D e o filtro aberto ficam)
@@ -4399,8 +4369,8 @@ const actions = {
     N.shareFile({ name, mime: 'application/json', text: S.exportJSON(), title: 'Backup do Ascent Fitness' })
       .then((r) => { if (r === 'downloaded') toast('Backup baixado'); }).catch((e) => toast(`Não foi possível exportar: ${e?.message || e}`));
   },
-  async reset() {
-    if (await askApp('Apagar tudo?', 'Todos os treinos, rotinas e ajustes deste aparelho. Isto não pode ser desfeito.', { ok: 'Apagar tudo' })) { st = S.reset(); rest = null; N.cancelRest(); rerender(); toast('Dados apagados'); }
+  reset() {
+    if (confirm('Apagar TODOS os treinos, rotinas e ajustes deste aparelho? Isto não pode ser desfeito.')) { st = S.reset(); rest = null; N.cancelRest(); rerender(); toast('Dados apagados'); }
   },
 };
 
@@ -4423,7 +4393,7 @@ Object.assign(actions, RD.actions);
 Object.assign(actions, CR.actions);
 GPS.init({ st: () => st, save: () => S.save(), rerender: () => rerender(), toast, blip: (hi) => N.blip(hi), vibrate: () => N.vibrate() });
 Object.assign(actions, GPS.actions);
-RU.init({ st: () => st, toast, ic, fmt, esc, ask: askApp, share: (o) => N.shareFile(o), rerender: () => rerender(), estilo: () => mapaEstilo(), qh });
+RU.init({ st: () => st, toast, ic, fmt, esc, confirm: (m) => confirm(m), share: (o) => N.shareFile(o), rerender: () => rerender(), estilo: () => mapaEstilo(), qh });
 Object.assign(actions, RU.actions);
 // mapa do percurso em tela cheia (30/11/2026): zoom, satélite e o zoom que fica para o Compartilhar
 MV.init({ ic, esc, estilo: () => mapaEstilo(), guardaEstilo: (e) => { st.settings.mapaEstilo = e; S.save(); }, depois: () => rerender(),
@@ -4484,7 +4454,7 @@ Object.assign(actions, TR.actions);
 AR.init({ view, atual: swipeNow, anim: () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, antes: () => { skipEnter = true; } });
 SW.init({ st: () => st, save: () => S.save(), rerender: () => rerender(), toast, liveXP: (entries, en, si) => G.liveXP(entries, en, si),
   closed: (en) => { if (st.active && !WOD.noBurst(st.active)) exerciseBurst(en, null); } });
-C.init({ ask: askApp, st: () => st, skin: () => SK, save: () => S.save(), render: () => render(), rerender: () => rerender(), toast, go: (h) => { location.hash = h; }, share: (o) => openShare(o), levelFoot: () => levelFoot(), perfilMudou: () => usoSincronizar(),
+C.init({ st: () => st, skin: () => SK, save: () => S.save(), render: () => render(), rerender: () => rerender(), toast, go: (h) => { location.hash = h; }, share: (o) => openShare(o), levelFoot: () => levelFoot(), perfilMudou: () => usoSincronizar(),
   pesoInicial: () => pesoCadastro ?? (SU.valida(st.subida) ? st.subida.resp.weight : null) });
 CAD.init({ esc, ic, marca, byId: BY_ID, musculos: MUSCLES, heat: (v) => heatColor(v), anim: (ex) => animBox(ex), whats: () => whatsBox(),
   thumb: (vista, cores, sexo, acab) => BT.thumbHtml(vista, cores, { ...BT.SETS[sexo === 'F' ? 'F' : 'M'], skin: acab || SK.id }),
@@ -4493,14 +4463,11 @@ Object.assign(actions, CAD.actions);
 
 /* ---------- eventos ---------- */
 
-$('#ask').addEventListener('close', () => { if (!$('#ask').open) askEnd(false); }); // fechou sem responder (Esc, fora, Voltar): vale como não
 $('#dlg').addEventListener('close', () => { if ($('#dlg').open) return; // o evento 'close' chega depois; se o popup já foi reaberto (ex.: Criar > Por músculos), não desmonta o corpo novo
   const back = shareCtx?.back; if (back) { shareCtx = null; openFinCard(back); return; } // saiu do compartilhar (concluiu, cancelou ou voltou): volta ao card de conclusão
   const fv = finVolta; finVolta = null;
   if (fv && fv.hash === location.hash && openFinCard(fv.id)) return; // fechou a janela da conquista (ou o compartilhar dela) sem sair da tela: volta ao card de conclusão
   if (genMode) { genMode = false; genSimple = false; B3.detach(); } if (fin3d) { fin3d = null; mount3d(); } });
-/** Toques que começam um treino (o aviso de "já tem um treino em andamento" vem antes). */
-const INICIA = new Set(['start-routine', 'livre-start', 'repeat-session', 'rec-workout']);
 document.addEventListener('click', (e) => {
   const mz = e.target.closest('[data-muscle]');
   if (mz) {
@@ -4509,13 +4476,8 @@ document.addEventListener('click', (e) => {
   }
   const b = e.target.closest('[data-action]');
   if (b?.classList.contains('qh') && b.closest('summary')) e.preventDefault(); // o "?" no título de um card retrátil não abre nem fecha o card
-  if (b && !b.disabled && actions[b.dataset.action]) {
-    const nome = b.dataset.action;
-    if (st.active && INICIA.has(nome)) trocarDeTreino(() => actions[nome](b)); // começar outro treino com um em andamento: pergunta e, aceitando, refaz o toque
-    else actions[nome](b);
-  }
+  if (b && !b.disabled && actions[b.dataset.action]) actions[b.dataset.action](b);
   if (e.target === $('#dlg')) closeModal();
-  if (e.target === $('#ask')) askClose();
 });
 
 document.addEventListener('input', (e) => {
@@ -4694,7 +4656,6 @@ window.addEventListener('hashchange', (e) => {
   let old = '';
   try { old = new URL(e.oldURL).hash; ui.scroll[skey(old)] = window.scrollY; } catch { /* ok */ }
   ui.hash = hkey(location.hash); persistUi();
-  askClose(); // trocou de tela com a pergunta aberta: ela não vale mais
   render(); restoreScroll(old); badgeLanding();
 });
 setInterval(tick, 250);
@@ -4772,7 +4733,6 @@ document.addEventListener('gesturestart', (e) => e.preventDefault()); // iPhone:
 /* Voltar do celular (só no APK): o Capacitor não trata o botão Voltar e o Android fechava o app. O MainActivity chama
    window.academinhaBack(); true = o app tratou (fechou popup, voltou uma tela ou pediu o segundo toque), false = pode sair. */
 window.academinhaBack = () => {
-  if ($('#ask').open) { askClose(); return true; } // pergunta aberta por cima: o Voltar fecha só ela (vale como não)
   if (MV.fechar()) return true; // mapa do percurso em tela cheia
   if (SEL.closeIfOpen()) return true; // lista de escolha ou calendário aberto por cima: fecha só ele
   const d = $('#dlg'); if (d?.open) { d.close(); return true; }
@@ -4877,19 +4837,3 @@ N.aoTocarLembrete((rota) => {
   if (rota === '#/rotinas') { ui.rtab = 'week'; persistUi(); } // montar o treino de amanhã: abre na aba Semana (a agenda)
   if (location.hash === rota) rerender(); else location.hash = rota;
 });
-
-/** Abertura (index.html): fica parada no primeiro quadro enquanto o app monta. Aqui, no fim da partida, ela é solta: com as fontes e a foto
- *  do cume prontas (com um teto de 600 ms) e os quadros já assentados, para a animação correr sem disputar o aparelho. */
-function liberaAbertura() {
-  const vai = window.__abertura; if (!vai) return;
-  const pronto = Promise.all([document.fonts?.ready, view.querySelector('.ctopo img')?.decode?.().catch(() => {})]);
-  Promise.race([pronto, new Promise((r) => setTimeout(r, 600))]).catch(() => {}).then(() => quadrosFirmes(vai));
-}
-/** Espera os quadros assentarem (8 seguidos sem buraco, com teto de 700 ms): logo depois de montar a tela o aparelho ainda está desenhando
- *  e decodificando imagens, e soltar a animação ali ainda dava pulos no começo. */
-function quadrosFirmes(vai) {
-  const t0 = performance.now(); let ult = t0; let bons = 0;
-  const olha = (t) => { bons = t - ult < 34 ? bons + 1 : 0; ult = t; if (bons >= 8 || t - t0 > 700) vai(); else requestAnimationFrame(olha); };
-  requestAnimationFrame(olha);
-}
-liberaAbertura();

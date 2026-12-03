@@ -19,8 +19,6 @@
     // Qual foi a última fica em localStorage, numa chave própria (fora dos dados do app). Estilos em styles.css.
     // Final das duas (pedido do André, 25/11/2026): o logo sobe e se transforma na silhueta do Cumes Dourados, encaixada na foto do
     // cume no alto do Início. A forma é sempre a do Cumes Dourados, seja qual for o cume em uso: é o cume do logo.
-    // (02/12/2026) A animação fica parada no primeiro quadro (data-espera) até o app terminar de montar e chamar window.__abertura:
-    // antes, a montagem do Início disputava a linha principal com ela e os quadros pulavam. Se o app não chamar em 2,5 s, começa assim mesmo.
     (function () { var i = document.getElementById('intro'); if (!i) return;
       function bye() { if (i.parentNode) i.parentNode.removeChild(i); }
       var q = location.search;
@@ -45,10 +43,10 @@
           + '<path class="i-ln i-ln2" pathLength="1" d="' + P2 + '"/><path class="i-dot" pathLength="1" d="M8,570 L469,8"/>' + flare + '</svg>';
       var s = Math.max(.8, Math.min(1.7, Math.min(window.innerWidth / 360, window.innerHeight / 700))) || 1; // o desenho foi feito para 360 de largura
       i.className = 'iv' + v;
-      i.setAttribute('data-espera', '');
       i.innerHTML = '<div class="i-stage"><div class="i-fit" style="transform:scale(' + s.toFixed(3) + ')"><div class="i-lift"><div class="i-logo">' + art + '</div><div class="i-word">Ascent Fitness</div><div class="i-tag">TREINO · EVOLUÇÃO · RESULTADO</div></div></div></div>';
       i.addEventListener('animationend', function (e) { if (e.animationName === 'i-out' && e.target === i) bye(); });
       i.addEventListener('pointerdown', function () { i.classList.add('skip'); setTimeout(bye, 220); });
+      setTimeout(bye, 4000); // rede de segurança
       // Silhueta do Cumes Dourados, em pontos da foto (1920 x 1080), no sentido dos ponteiros do relógio e começando onde começa a
       // peça do logo que vira cada uma: a montanha inteira (do cume), a face de sombra (do cume) e a montanha da frente (da ponta esquerda).
       var T = [[[1183,66],[1205,95],[1245,125],[1290,150],[1345,200],[1362,212],[1418,190],[1450,225],[1490,265],[1512,280],[1535,268],[1575,310],[1600,335],[1640,350],[1693,328],[1740,355],[1790,375],[1830,400],[1870,415],[1920,440],[1640,445],[1480,418],[1380,450],[1280,520],[1230,560],[1060,590],[900,545],[800,500],[700,455],[610,405],[640,385],[670,350],[700,345],[740,315],[780,280],[820,235],[855,205],[905,235],[925,232],[965,245],[1010,205],[1040,170],[1075,150],[1110,125],[1150,95]],
@@ -61,10 +59,6 @@
         for (x = 0; x < n; x++) { var d = t * x / n; while (L[k + 1] < d) k++; a = p[k]; b = p[(k + 1) % p.length]; var f = (d - L[k]) / ((L[k + 1] - L[k]) || 1); o.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
         return o;
       }
-      var N = 72, locais = null;
-      function contornos() { // pontos das três peças do logo, nas medidas do desenho: calculados antes de a animação começar, para o encaixe não engasgar
-        return [].map.call(i.querySelectorAll('.i-fill > path, .i-gold > path'), function (el) { var len = el.getTotalLength(), o = [], k, p; for (k = 0; k < N; k++) { p = el.getPointAtLength(len * k / N); o.push([p.x, p.y]); } return o; });
-      }
       function morph() {
         if (!i.parentNode || i.classList.contains('skip')) return;
         try {
@@ -72,9 +66,9 @@
           var r = alvo && alvo.getBoundingClientRect();
           // sem a foto do cume do Início na tela (outra tela, cadastro, app ainda montando): sai como sempre saiu
           if (!r || r.width < 80 || r.height < 30 || r.bottom < 0 || r.top > window.innerHeight || src.length < 3 || document.getElementById('welcome') || !window.requestAnimationFrame) return out();
-          var A = [], B = [], P = [], j, k, W = window.innerWidth, H = window.innerHeight, L0 = locais || contornos();
-          for (j = 0; j < 3; j++) { var m = src[j].getScreenCTM(), a = [];
-            for (k = 0; k < N; k++) { var pt = L0[j][k]; a.push([m.a * pt[0] + m.c * pt[1] + m.e, m.b * pt[0] + m.d * pt[1] + m.f]); }
+          var N = 72, A = [], B = [], P = [], j, k, W = window.innerWidth, H = window.innerHeight;
+          for (j = 0; j < 3; j++) { var el = src[j], len = el.getTotalLength(), m = el.getScreenCTM(), a = [];
+            for (k = 0; k < N; k++) { var pt = el.getPointAtLength(len * k / N); a.push([m.a * pt.x + m.c * pt.y + m.e, m.b * pt.x + m.d * pt.y + m.f]); }
             A.push(a); B.push(rs(T[j], N).map(function (q) { return [r.left + q[0] / 1920 * r.width, r.top + q[1] / 1080 * r.height]; })); }
           var g = function (id, x1, y1, x2, y2, st) { return '<linearGradient id="' + id + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '">' + st + '</linearGradient>'; };
           var sv = document.createElement('div'); sv.className = 'i-morph';
@@ -94,16 +88,7 @@
         } catch (e) { out(); }
       }
       var calmo = false; try { calmo = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-      var comecou = false;
-      function vai() { // solta a animação: os relógios do encaixe e da rede de segurança contam daqui
-        if (comecou || !i.parentNode) return; comecou = true;
-        if (!calmo) { try { locais = contornos(); } catch (e) {} }
-        i.removeAttribute('data-espera');
-        setTimeout(bye, 4000); // rede de segurança
-        if (!calmo) setTimeout(morph, 2200); // com movimento reduzido a abertura é curta e sai sozinha (styles.css)
-      }
-      window.__abertura = vai; // o app chama quando terminou de montar (js/app.js, liberaAbertura)
-      setTimeout(vai, 2500); // app demorando ou com erro: começa assim mesmo
+      if (!calmo) setTimeout(morph, 2200); // com movimento reduzido a abertura é curta e sai sozinha (styles.css)
     })();
   </script>
   <script>
@@ -181,8 +166,6 @@
   </nav>
 
   <dialog id="dlg"><div id="dlgbody"></div></dialog>
-  <!-- pergunta de sim ou não, por cima de qualquer folha (02/12/2026) -->
-  <dialog id="ask"><div id="askbody"></div></dialog>
   <div id="toast" role="status" hidden></div>
   <div id="burst" aria-hidden="true" hidden></div>
   <div id="baque" role="dialog" aria-modal="true" aria-label="Nova conquista" hidden></div>

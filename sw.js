@@ -1,6 +1,6 @@
 // Service worker: guarda o app inteiro para funcionar offline.
 // Ao alterar qualquer arquivo, incremente VERSION para forçar a atualização.
-const VERSION = 'academinha-v226-web';
+const VERSION = 'academinha-v222-web';
 const FILES = ["./","index.html","styles.css","manifest.webmanifest","js/agenda.js","js/amrap.js","js/app.js","js/arrasto.js","js/atualizar.js","js/avatar.js","js/avisos.js","js/badgeart.js","js/badges.js","js/body.js","js/body3d.js","js/body3dlook.js","js/bodymap.js","js/bodythumb.js","js/busca.js","js/cadastro.js","js/callouts.js","js/calor.js","js/cardio.js","js/challenges.js","js/changelog.js","js/charts.js","js/colecao.js","js/corpo.js","js/criar.js","js/cronometro.js","js/cumearrasto.js","js/cumes.js","js/cumesfx.js","js/data.js","js/desafios.js","js/desbloqueio.js","js/deslizar.js","js/emom.js","js/engine.js","js/equipsvg.js","js/exdata.js","js/gamify.js","js/glbread.js","js/gps.js","js/gpx.js","js/growth.js","js/head3d.js","js/headfit.js","js/headstore.js","js/headthumbs.js","js/historico.js","js/icons.js","js/ilustra.js","js/impacto.js","js/mapa.js","js/mapaviva.js","js/marca.js","js/marcos.js","js/medidas-grafico.js","js/montar.js","js/native.js","js/notas.js","js/placar.js","js/placarcardio.js","js/plano.js","js/progress.js","js/projection.js","js/protocolo.js","js/roda.js","js/rolagemx.js","js/rotas.js","js/rotaui.js","js/saltos.js","js/seletor.js","js/series.js","js/sharecard.js","js/sharefile.js","js/similar.js","js/store.js","js/subida.js","js/temas.js","js/thumbsdata.js","js/thumbsdata_f.js","js/tour.js","js/trocar.js","js/ultimavez.js","js/uso-config.js","js/uso.js","js/vendor/three.LICENSE","js/vendor/three.module.min.js","js/wod.js","fonts/barlow-condensed-600.woff2","fonts/barlow-condensed-700.woff2","fonts/barlow-condensed-800.woff2","fonts/inter-var.woff2","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","icons/icon.svg","icons/mark-mono.svg","icons/mark.svg","data/body3d.bin","data/body3d_ref.json","data/body3d_f.bin","data/body3d_ref_f.json"];
 
 self.addEventListener('install', (e) => {
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).catch(() => caches.match('index.html')));
+    e.respondWith(caches.open(VERSION).then((c) => c.match('index.html')).then((hit) => hit || fetch(req)));
     return;
   }
   e.respondWith(

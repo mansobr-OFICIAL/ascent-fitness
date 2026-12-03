@@ -2,12 +2,6 @@
 // Cada APK novo ganha uma entrada aqui (quem gera o APK copia o "O que entrou" do histórico). A entrada com
 // v: 'proxima' vale para a versão do app que estiver instalada; quem gera o APK troca 'proxima' pelo número.
 export const CHANGELOG = [
-  { v: 'proxima', itens: [
-    'Abertura do app mais lisa: a animação só começa com o app já montado por baixo, sem pular quadros.',
-    'Todas as perguntas do app (restaurar backup, apagar dados, excluir medição, apagar rota, descartar treino livre) agora usam o pop-up do app, não a janela do sistema.',
-    'Descartar treino: a pergunta agora é um pop-up do app, não mais a janela do sistema. O mesmo vale para finalizar sem série feita e para começar outro treino com um em andamento.',
-    'Busca de exercícios: filtro Com notas (na aba Exercícios e na busca ao adicionar) mostra só os exercícios em que você já escreveu alguma anotação.',
-  ] },
   { v: '1.0.24', itens: [
     'Treino: exercício com anotação salva mostra um balão com a quantidade no card (aberto ou recolhido). Tocar nele abre as anotações, e dá para escrever uma nova ali mesmo, também pelo menu ⋮ do exercício.',
   ] },
