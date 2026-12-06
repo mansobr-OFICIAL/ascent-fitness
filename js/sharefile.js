@@ -34,12 +34,17 @@ function outSet(s) {
   return o;
 }
 
+/** Versão do Wod clássico ({ id, nivel }) se tiver o formato esperado; senão null. Mesma regra de PL.clOf em js/placar.js (este arquivo fica puro, sem importar). */
+const classicoOk = (c) => (c && typeof c === 'object' && !Array.isArray(c) && typeof c.id === 'string' && /^[a-z0-9-]{1,24}$/.test(c.id) && (c.nivel === 'ini' || c.nivel === 'rx') ? { id: c.id, nivel: c.nivel } : null);
+
 const exName = (byId, id) => byId[id]?.nome || id;
 
 /** Rotina → arquivo. Itens sem plano por série levam só séries e faixa de repetições. */
 export function routineFile(r, byId = {}) {
+  const classico = r.wod ? classicoOk(r.classico) : null;
   return {
     app: FILE_APP, v: FILE_V, kind: 'rotina', name: cleanName(r.name) || 'Rotina',
+    ...(classico ? { classico } : {}),
     ...(r.wod ? { wod: { rounds: r.wod.rounds, rest: r.wod.rest, ...(r.wod.kind === 'emom' ? { kind: 'emom', interval: r.wod.interval, style: r.wod.style } : r.wod.kind === 'amrap' ? { kind: 'amrap', duration: r.wod.duration } : r.wod.kind === 'cardio' ? { kind: 'cardio' } : r.wod.limit > 0 ? { limit: r.wod.limit } : {}) } } : {}),
     items: (r.items || []).filter((it) => byId[it.ex]).map((it) => ({
       ex: it.ex, nome: exName(byId, it.ex), sets: it.sets, min: it.min, max: it.max,
@@ -143,7 +148,8 @@ export function parseFile(text, byId = {}) {
     : amrap ? { rounds: 1, rest: 0, kind: 'amrap', duration: ow.duration }
     : emom ? { rounds: ow.rounds, rest: 0, kind: 'emom', interval: ow.interval, style: ow.style }
     : ow && int(ow.rounds, 1, 30) != null && int(ow.rest, 0, 900) != null ? { rounds: ow.rounds, rest: ow.rest, ...(int(ow.limit, 1, 3600) != null ? { limit: ow.limit } : {}) } : null;
-  return { ok: true, kind: o.kind, ...(wod ? { wod } : {}), name: cleanName(o.name) || (o.kind === 'treino' ? 'Treino recebido' : 'Rotina recebida'), items, skipped };
+  const classico = wod ? classicoOk(o.classico) : null;
+  return { ok: true, kind: o.kind, ...(wod ? { wod } : {}), ...(classico ? { classico } : {}), name: cleanName(o.name) || (o.kind === 'treino' ? 'Treino recebido' : 'Rotina recebida'), items, skipped };
 }
 
 /** Nome sem repetir os que já existem: "Pernas", "Pernas (2)", "Pernas (3)"... */
@@ -157,7 +163,7 @@ export function uniqueName(name, taken = []) {
 /** Arquivo conferido → rotina nova do app (editável). Os itens são cópias. */
 export function toRoutine(parsed, routines = [], id) {
   return {
-    id, name: uniqueName(parsed.name, routines.map((r) => r.name)), src: 'arquivo', ...(parsed.wod ? { wod: { ...parsed.wod } } : {}),
+    id, name: uniqueName(parsed.name, routines.map((r) => r.name)), src: 'arquivo', ...(parsed.wod ? { wod: { ...parsed.wod } } : {}), ...(parsed.classico ? { classico: { ...parsed.classico } } : {}),
     items: parsed.items.map((raw) => { const { goal, t, km, label, ...it } = raw; const cardio = parsed.wod?.kind === 'cardio'; return ({ ...it, ...(cardio && goal ? { goal } : {}), ...(cardio && label ? { label } : {}), ...(cardio && t ? { t } : {}), ...(cardio && km ? { km } : {}), ...(parsed.wod ? { sets: parsed.wod.rounds, ...(it.plan?.length ? { plan: it.plan.slice(0, 1) } : {}) } : {}), ...(it.plan ? { plan: it.plan.map((s) => ({ ...s, ...(s.x ? { x: s.x.map((m) => ({ ...m })) } : {}) })) } : {}) }); }),
   };
 }

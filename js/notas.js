@@ -54,3 +54,6 @@ export function tirar(log, ex, id) {
   if (l.length) out[ex] = l; else delete out[ex];
   return out;
 }
+
+/** O exercício tem alguma anotação (do registro novo ou o texto antigo)? Usado no filtro "Com notas" da busca. */
+export const tem = (log, notes, ex) => (log?.[ex]?.length > 0) || (typeof notes?.[ex] === 'string' && notes[ex].trim() !== '');

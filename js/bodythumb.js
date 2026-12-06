@@ -3,6 +3,7 @@
 // o corpo feminino fica em data/thumbs_f/.
 import { THUMBS } from './thumbsdata.js';
 import { THUMBS_F } from './thumbsdata_f.js';
+import { REGIONS, REGIONS_OF } from './regioes.js';
 
 // Um conjunto de miniaturas por corpo (o campo "Avatar" do perfil escolhe): pasta das imagens e índice de máscaras.
 export const SETS = { M: { base: 'data/thumbs', thumbs: THUMBS }, F: { base: 'data/thumbs_f', thumbs: THUMBS_F } };
@@ -83,10 +84,23 @@ const attr = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '
 /**
  * HTML da miniatura. colors: { músculo: cor CSS } (ou { músculo: { c: cor, o: opacidade } }).
  * Músculos sem máscara na vista são ignorados. `base` é o caminho da pasta de imagens.
+ * Regiões (js/regioes.js): se o mapa traz cor de alguma região de um grupo, a camada do grupo sai e entram as das regiões
+ * (a região sem cor fica na base, como no corpo 3D).
  */
+/**
+ * Camadas [músculo ou região, cor] de uma vista: só as que têm máscara nela. O grupo sai quando alguma região colorida dele
+ * tem máscara na vista (ela pinta no lugar); se nenhuma tem (região escondida naquela vista), o grupo fica, para não sumir.
+ */
+export function layersFor(view, colors = {}, thumbs = SET.thumbs) {
+  const t = thumbs[view]; if (!t) return [];
+  const ok = ([, c]) => c && (typeof c === 'string' || c.c);
+  const porRegiao = new Set(Object.entries(colors || {}).filter((e) => REGIONS[e[0]] && t.masks[e[0]] && ok(e)).map(([r]) => REGIONS[r].g));
+  return Object.entries(colors || {}).filter(([m, c]) => t.masks[m] && ok([m, c]) && !(REGIONS_OF[m] && porRegiao.has(m)));
+}
+
 export function thumbHtml(view, colors = {}, { cls = '', label = '', base = SET.base, thumbs = SET.thumbs, skin = 'gesso', aura = null } = {}) {
   const t = thumbs[view]; if (!t) return '';
-  const layers = Object.entries(colors || {}).filter(([m, c]) => t.masks[m] && c && (typeof c === 'string' || c.c)).map(([m, c]) => {
+  const layers = layersFor(view, colors, thumbs).map(([m, c]) => {
     const color = typeof c === 'string' ? c : c.c; const op = typeof c === 'string' ? 1 : c.o ?? 1;
     const url = maskUrl(view, m, base);
     return `<i data-m="${attr(m)}" style="background:${attr(color)};-webkit-mask-image:url(${url});mask-image:url(${url})${op < 1 ? `;opacity:${op}` : ''}"></i>`;

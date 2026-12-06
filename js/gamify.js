@@ -1,13 +1,16 @@
 // Gamificação (funções puras, sem DOM): XP, nível, metas semanais e conquistas calculados do histórico.
 // Nada é guardado à parte: tudo é derivado de `sessions`, então importar/apagar treinos recalcula sozinho.
-import { sessionWorkCount, treinoCount, treinoSplit, fmtSets, CARDIO_MIN_PER_SET, CARDIO_CAP } from './series.js';
+import { sessionWorkCount, treinoCount, treinoSplit, linhaCount, fmtSets, concluido, WOD_REPS, CARDIO_MIN_PER_SET, CARDIO_CAP } from './series.js';
+import { marcasTxt } from './vias.js';
 
 const DAY = 86400000;
 /** Segunda-feira 0h da semana de `t` (hora local). */
 export const weekStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
 
 const workSets = (sess) => sess.entries.flatMap((e) => e.sets.filter((s) => s.done && !s.warm)); // linhas (volume e recordes)
-const workN = treinoCount; // séries para XP, presença e treinos: o par D+E conta 1; cardio por tempo, 1 a cada 5 min (js/series.js)
+// workN: contagem para presença, meta semanal e treinos contados (o Wod clássico carimbado concluído vale no mínimo 3); o XP de séries vem de treinoSplit
+// o par D+E conta 1; cardio por tempo, 1 a cada 5 min (js/series.js)
+const workN = treinoCount;
 export const sessionKg = (sess) => workSets(sess).reduce((n, s) => n + (+s.w || 0) * (+s.r || 0) + (s.x || []).reduce((m, x) => m + (+x.w || 0) * (+x.r || 0), 0), 0);
 export const sessionPRs = (sess) => workSets(sess).filter((s) => s.pr).length;
 
@@ -27,6 +30,9 @@ export const XP_RULES = {
   // por isso a velocidade tem faixas menores.
   metaTiers: { aguentar: [0.05, 0.15, 0.30], distancia: [0.05, 0.15, 0.30], velocidade: [0.02, 0.05, 0.10] },
   metaXP: [5, 10, 15], metaCap: 3,
+  // Recompensa do Wod (desenho de 04/12/2026), só em sessão com `wod.xp === 2`: séries pelo esforço (cada 15 repetições
+  // valem 1), Wod concluído com o Valendo (1 por dia), clássico dentro da meta oficial e cada marca nova nas Vias clássicas.
+  wodReps: WOD_REPS, wodDone: 40, wodMeta: 30, viaMarca: 50,
 };
 
 /* ---------- objetivo dos exercícios de tempo e distância (14/11/2026) ---------- */
@@ -157,17 +163,22 @@ export function recordsBySession(sessions, exercises = {}) {
  * `records` = exercícios com recorde nesta sessão (de recordsBySession); sem ele, conta os exercícios com séries marcadas ★.
  * Treino de Wod (`sess.wod`) ganha uma quarta parte, `wod`: 30 XP quando `wodRecord` (a sessão bateu o recorde do Wod; quem
  * decide é quem chama, com o placar do Wod, para este arquivo continuar sem importar o placar). Treino comum não tem a parte.
+ * Só em sessão com `wod.xp === 2` (04/12/2026): séries pelo esforço e, depois da parte `wod`, "Wod concluído" (sempre; paga
+ * com `wx.done`, de wodConcluidos), "Dentro da meta" (com `wod.meta === 1`) e "Via clássica" (com `wx.via` = { nome, marcas
+ * novas }, calculado fora com as Vias). Sem o carimbo, `wx` é ignorado.
  */
-export function xpBreakdown(sess, records, wodRecord = false, meta = []) {
+export function xpBreakdown(sess, records, wodRecord = false, meta = [], wx = {}) {
   const R = XP_RULES;
+  const novo = sess.wod?.xp === 2;
   const n = workN(sess); // presença: musculação e cardio somados
   const sp = treinoSplit(sess); // XP das séries: musculação em três faixas (até capA, até capB e acima); cardio com parte própria
   const a = Math.min(sp.n, R.capA); const b = Math.max(0, Math.min(sp.n, R.capB) - R.capA); const c = Math.max(0, sp.n - R.capB);
   const rec = records ?? sess.entries.filter((e) => e.sets.some((x) => x.done && !x.warm && x.pr)).length;
   const rc = Math.min(R.recordCap, rec);
+  const faixas = `${fmtSets(a)} × ${R.setA} XP${b ? ` + ${fmtSets(b)} × ${R.setB} XP (da ${R.capA + 1}ª à ${R.capB}ª)` : ''}${c ? ` + ${fmtSets(c)} × ${R.setC} XP (acima da ${R.capB}ª)` : ''}`;
   const parts = [
     { id: 'presence', label: 'Concluiu o Treino', detail: n >= R.minSets ? '' : `só a partir de ${R.minSets} séries de trabalho`, xp: n >= R.minSets ? R.presence : 0 },
-    { id: 'sets', label: 'Séries de trabalho', detail: `${fmtSets(a)} × ${R.setA} XP${b ? ` + ${fmtSets(b)} × ${R.setB} XP (da ${R.capA + 1}ª à ${R.capB}ª)` : ''}${c ? ` + ${fmtSets(c)} × ${R.setC} XP (acima da ${R.capB}ª)` : ''} (aquecimento não conta)`, xp: a * R.setA + b * R.setB + c * R.setC },
+    { id: 'sets', label: 'Séries de trabalho', detail: novo ? `${fmtSets(sp.n)} séries pelo esforço (cada ${R.wodReps} repetições valem 1): ${faixas}` : `${faixas} (aquecimento não conta)`, xp: a * R.setA + b * R.setB + c * R.setC },
     ...(sp.cardio > 0 ? [{ id: 'cardio', label: 'Cardio', detail: `${fmtSets(sp.cardio)} × ${R.setA} XP (a cada ${CARDIO_MIN_PER_SET} min, uma série; até ${CARDIO_CAP}), à parte das séries de musculação`, xp: sp.cardio * R.setA }] : []),
     { id: 'records', label: 'Recordes', detail: `${rc} exercício${rc === 1 ? '' : 's'} × ${R.perRecord} XP${rec > R.recordCap ? ` (até ${R.recordCap} por treino)` : ''}: carga, repetições ou tempo acima do melhor anterior`, xp: rc * R.perRecord },
   ];
@@ -176,6 +187,13 @@ export function xpBreakdown(sess, records, wodRecord = false, meta = []) {
     parts.push({ id: 'meta', label: 'Meta superada', detail: `${meta.length} exercício${meta.length === 1 ? '' : 's'} de tempo ou distância além da meta ou da última vez (+5, +10 ou +15 cada, até ${R.metaCap} por treino)`, xp: mx });
   }
   if (sess.wod) parts.push({ id: 'wod', label: 'Recorde do Wod', detail: wodRecord ? 'melhor resultado deste Wod, com a mesma configuração' : 'só a partir da 2ª vez e com resultado melhor que o do Wod até então', xp: wodRecord ? R.perWodRecord : 0 });
+  if (novo) {
+    const fez = concluido(sess);
+    parts.push({ id: 'wodDone', label: 'Wod concluído', detail: wx.done ? 'com o Valendo, até o fim (1 por dia)' : fez ? 'só o primeiro Wod concluído do dia' : 'só com o Valendo, até o fim', xp: wx.done ? R.wodDone : 0 });
+    if (sess.wod.meta === 1) parts.push({ id: 'wodMeta', label: 'Dentro da meta', detail: 'clássico dentro da meta oficial', xp: R.wodMeta });
+    const via = wx.via;
+    if (via?.marcas?.length) parts.push({ id: 'via', label: 'Via clássica', detail: `${via.nome}: ${marcasTxt(via.marcas)}`, xp: R.viaMarca * via.marcas.length });
+  }
   return { parts, total: Math.round(parts.reduce((t, p) => t + p.xp, 0)) };
 }
 
@@ -187,12 +205,28 @@ export function sessionXP(sess, records) {
 /**
  * Treino em andamento: XP até agora (`total`) e quanto o exercício `en` acrescenta (`gain`). Com `si`, só a série
  * `si` dele (série extra depois da comemoração). Recordes vêm das séries marcadas ★. Sem meta da semana nem desafios.
+ * Com `wod.xp === 2` (Wod novo, 04/12/2026), as séries contam pelo esforço; sem o fim do Wod, sem piso nem bônus.
  */
-export function liveXP(entries, en, si = null) {
-  const total = sessionXP({ entries });
+export function liveXP(entries, en, si = null, wod = null) {
+  const xpOf = (list) => sessionXP(wod?.xp === 2 ? { entries: list, wod: { xp: 2 } } : { entries: list });
+  const total = xpOf(entries);
   const without = si == null ? entries.filter((e) => e !== en)
     : entries.map((e) => (e === en ? { ...e, sets: e.sets.map((s, i) => (i === si ? { ...s, done: false, pr: false } : s)) } : e));
-  return { total, gain: Math.max(0, total - sessionXP({ entries: without })) };
+  return { total, gain: Math.max(0, total - xpOf(without)) };
+}
+
+/**
+ * Sessões que levam o "Wod concluído" (+40): em ordem de data, as com `wod.xp === 2` e concluídas (js/series.js), só a
+ * primeira de cada dia do calendário local. Sessão sem carimbo nunca leva nem tira o bônus de outra (04/12/2026).
+ */
+export function wodConcluidos(sessions) {
+  const dias = new Set(); const out = new Set();
+  for (const s of [...sessions].sort((a, b) => a.date - b.date)) {
+    if (s.wod?.xp !== 2 || !concluido(s)) continue;
+    const dia = new Date(s.date).toDateString();
+    if (!dias.has(dia)) { dias.add(dia); out.add(s); }
+  }
+  return out;
 }
 
 /** A meta pode ser um número (a mesma para todas as semanas) ou uma função: segunda-feira da semana (ms) → meta daquela semana. */
@@ -217,14 +251,15 @@ export function goalBonuses(sessions, goal = 4) {
 /**
  * Todo o XP do histórico: sessões (com recordes refeitos em ordem) + metas semanais. `extra` = XP de desafios.
  * `wodRecords` = Set das sessões que bateram o recorde do Wod (calculado fora, em ordem de data, só com as sessões anteriores).
+ * `vias` = Map(sessão → { nome, marcas }) com as marcas novas das Vias clássicas (calculado fora, como `wodRecords`).
  */
-export function xpLedger(sessions, exercises = {}, goal = 4, extra = 0, wodRecords = new Set()) {
-  const recs = recordsBySession(sessions, exercises); const metas = metaBonuses(sessions, exercises); const per = new Map(); let total = 0;
-  for (const s of sessions) { const b = xpBreakdown(s, recs.get(s), wodRecords.has(s), metas.get(s) || []); per.set(s, b); total += b.total; }
+export function xpLedger(sessions, exercises = {}, goal = 4, extra = 0, wodRecords = new Set(), vias = new Map()) {
+  const recs = recordsBySession(sessions, exercises); const metas = metaBonuses(sessions, exercises); const feitos = wodConcluidos(sessions); const per = new Map(); let total = 0;
+  for (const s of sessions) { const b = xpBreakdown(s, recs.get(s), wodRecords.has(s), metas.get(s) || [], { done: feitos.has(s), via: vias.get(s) || null }); per.set(s, b); total += b.total; }
   const goals = goalBonuses(sessions, goal); const goalXP = goals.reduce((t, g) => t + g.xp, 0);
   return { total: total + goalXP + extra, perSession: per, goals, goalXP, extra };
 }
-export const totalXP = (sessions, exercises = {}, goal = 4, extra = 0, wodRecords = new Set()) => xpLedger(sessions, exercises, goal, extra, wodRecords).total;
+export const totalXP = (sessions, exercises = {}, goal = 4, extra = 0, wodRecords = new Set(), vias = new Map()) => xpLedger(sessions, exercises, goal, extra, wodRecords, vias).total;
 
 // Um nome por nível, gíria de academia (conjunto A, escolhido pelo André em 19/11/2026). Do 31 em diante repete o
 // último com número romano: 31 = "Patrimônio da Academia II", 32 = "III"...
@@ -419,7 +454,7 @@ export const GRADE = {
  */
 export function sessionGrade(sess, { planned = 0, prev = [], records = 0 } = {}) {
   const R = GRADE;
-  const done = workN(sess);
+  const done = linhaCount(sess); // a nota conta por linha (sem o esforço nem o piso do Wod; js/series.js)
   const plan = planned > 0 ? planned : done;
   const setsPts = plan > 0 ? Math.round(R.sets * Math.min(1, done / plan)) : 0;
   const last = prev.slice(-R.lookback);

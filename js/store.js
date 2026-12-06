@@ -177,7 +177,7 @@ export function importJSON(text) {
 
 /** Partes do backup que dá para restaurar separadas (campos do estado). O que sobrar vira "Outros dados do app". */
 export const BACKUP_GROUPS = [
-  { key: 'sessions', label: 'Histórico de treinos', hint: 'todos os treinos feitos, com séries, cargas e recordes, as badges ganhas e a meta de cada semana', fields: ['sessions', 'trash', 'badges', 'goalLog', 'cumes'] }, // cumes: coleção de imagens do Início (docs/rotina-sugerida.md)
+  { key: 'sessions', label: 'Histórico de treinos', hint: 'todos os treinos feitos, com séries, cargas e recordes, as badges ganhas e a meta de cada semana', fields: ['sessions', 'trash', 'badges', 'goalLog', 'cumes', 'pedras'] }, // cumes: coleção de imagens do Início (docs/rotina-sugerida.md); pedras: pedras do Wod (js/pedras.js)
   { key: 'routines', label: 'Rotinas e agenda da semana', hint: 'rotinas criadas, importadas e Wods, e os dias da agenda', fields: ['routines', 'agenda', 'subida', 'livre'] }, // subida: a rotina sugerida aceita (js/subida.js); livre: treino livre em montagem (25/11/2026)
   { key: 'body', label: 'Corpo, medidas e perfil', hint: 'medidas, pesos, perfil, avatar e calibração do corpo 3D', fields: ['body'] },
   { key: 'challenges', label: 'Desafios da semana', hint: 'desafios guardados por semana', fields: ['challenges'] },

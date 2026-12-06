@@ -736,10 +736,10 @@ export const actions = {
     formErrors = {}; formDraft = null;
     ctx.save(); ctx.toast('Medição salva'); ctx.go('#/corpo');
   },
-  'm-del'(btn) {
+  async 'm-del'(btn) {
     const b = body();
     const m = b.measures.find((x) => x.id === btn.dataset.id);
-    if (!m || !confirm(`Excluir a medição de ${dlong(m.date)}? Ela fica guardada na lixeira do backup.`)) return;
+    if (!m || !(await ctx.ask('Excluir medição?', `Medição de ${dlong(m.date)}. Ela fica guardada na lixeira do backup.`, { ok: 'Excluir' }))) return;
     b.trash = [...(b.trash || []), { ...m, deletedAt: Date.now() }];
     b.measures = B.removeMeasure(b.measures, m.id);
     ctx.save(); ctx.rerender(); ctx.toast('Medição excluída');

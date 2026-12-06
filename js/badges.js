@@ -9,8 +9,10 @@
 // - recorde = 1 por exercício por treino (G.recordExercises, a conta do XP e dos "Recordes recentes");
 // - nas badges de sequência vale a maior sequência já feita: o que foi conquistado não se perde;
 // - nenhuma badge tem duas condições; badge não dá XP.
-import { treinoCount } from './series.js';
+import { treinoCount, concluido } from './series.js';
 import { weekStart, sessionKg, recordExercises, XP_RULES } from './gamify.js';
+import { viaDe } from './vias.js';
+import * as SO from './sorteio.js';
 
 const DAY = 86400000;
 export const TIERS = ['', 'Aço', 'Bronze', 'Prata', 'Ouro', 'Lenda'];
@@ -44,6 +46,8 @@ const METRICS = {
   corpo: { seq: true, desc: (n) => (n === 1 ? 'Treine o corpo inteiro (os 6 grupos) numa mesma semana' : `Treine o corpo inteiro (os 6 grupos) em ${n} semanas seguidas`) },
   wod: { desc: (n) => (n === 1 ? 'Conclua um Wod com o Valendo' : `${n} Wods concluídos com o Valendo`) },
   wodRec: { desc: (n) => (n === 1 ? 'Bata o recorde de um Wod (da 2ª vez em diante, mesma configuração)' : `${n} recordes de Wod`) },
+  // Wod do dia (04/12/2026): dias diferentes com o Wod do dia concluído e carimbado (SO.carimbo); ver `diasWod` em replay.
+  wodDia: { desc: (n) => (n === 1 ? 'Conclua um Wod do dia com o Valendo' : `Conclua o Wod do dia em ${n} dias diferentes`) },
   km: { desc: (n) => `${n.toLocaleString('pt-BR')} km de cardio somados` },
   kmTreino: { desc: (n) => `${n} km de cardio num mesmo treino` },
   cardioH: { desc: (n) => `${n} horas de cardio somadas` },
@@ -56,6 +60,9 @@ const METRICS = {
   meio: { desc: () => 'Bata a meta em metade das semanas do plano da subida' },
   cume: { desc: () => 'Chegue ao cume do plano com a meta batida em 3 de cada 4 semanas' },
   limpa: { desc: () => 'Chegue ao cume sem perder nenhuma semana do plano' },
+  // Vias clássicas (04/12/2026): saem só das marcas carimbadas na sessão (js/vias.js, viaDe); via que o catálogo não conhece também conta.
+  vias: { desc: (n) => (n === 1 ? 'Ganhe a primeira marca numa via clássica' : n === 15 ? 'Marca nas 15 vias clássicas' : `Marca em ${n} vias clássicas`) },
+  murph: { desc: () => 'Ganhe uma marca na via do Murph (Scale ou Rx)' },
 };
 
 /** Grupos na ordem da tela. Cada item: [métrica, meta, nome, acabamento (1 a 5)]. */
@@ -96,7 +103,8 @@ export const GROUPS = [
     ['corpo', 1, 'Corpo Inteiro', 2], ['corpo', 2, 'Corpo em Equilíbrio', 3], ['corpo', 4, 'Simetria', 4], ['corpo', 8, 'Atleta Completo', 5]] },
   { id: 'wod', nome: 'Wod', itens: [
     ['wod', 1, 'Primeiro Wod', 1], ['wod', 10, 'Ritmo de Wod', 2], ['wod', 25, 'Veterano de Wod', 3], ['wod', 50, 'Mestre do Wod', 4],
-    ['wodRec', 1, 'Recorde no Wod', 2], ['wodRec', 5, 'Relógio Batido', 3], ['wodRec', 10, 'Quebrador de Wods', 4], ['wodRec', 25, 'Dono do Relógio', 5]] },
+    ['wodRec', 1, 'Recorde no Wod', 2], ['wodRec', 5, 'Relógio Batido', 3], ['wodRec', 10, 'Quebrador de Wods', 4], ['wodRec', 25, 'Dono do Relógio', 5],
+    ['wodDia', 1, 'Wod do Dia', 1], ['wodDia', 10, 'Dez Wods do Dia', 2], ['wodDia', 30, 'Trinta Wods do Dia', 3]] }, // as três do Wod do dia no fim do grupo (04/12/2026)
   { id: 'cardio', nome: 'Cardio', itens: [
     ['km', 10, 'Primeiros Quilômetros', 1], ['km', 42, 'Maratona Somada', 2], ['km', 100, 'Cem Quilômetros', 3], ['km', 250, 'Estradeiro', 4], ['km', 500, 'Fundista', 4], ['km', 1000, 'Mil Quilômetros', 5],
     ['kmTreino', 15, 'Quinze de uma Vez', 3], ['kmTreino', 20, 'Vinte de uma Vez', 4], ['kmTreino', 25, 'Vinte e Cinco de uma Vez', 4], ['kmTreino', 30, 'Trinta de uma Vez', 5], // escada pedida pelo André em 21/11/2026
@@ -106,6 +114,9 @@ export const GROUPS = [
   // grupo novo, pedido pelo André em 24/11/2026: as badges da subida (rotina sugerida). Fica no fim para não mexer na ordem dos outros.
   { id: 'trilha', nome: 'Trilha Ascent', itens: [
     ['plano', 1, 'Acampamento base', 1], ['bandeira', 1, 'Primeira bandeira', 2], ['meio', 1, 'Meio da trilha', 3], ['cume', 1, 'Cume', 4], ['limpa', 1, 'Trilha limpa', 5]] },
+  // grupo novo de 04/12/2026 (recompensa do Wod): as vias clássicas com marca. Também no fim, pelo mesmo motivo.
+  { id: 'vias', nome: 'Vias clássicas', itens: [
+    ['vias', 1, 'Primeira via', 2], ['vias', 5, 'Cinco vias', 3], ['vias', 10, 'Dez vias', 4], ['vias', 15, 'Paredão completo', 5], ['murph', 1, 'Murph', 4]] },
 ];
 /** Métricas das badges da subida que vêm de `trilha` (0 a 1). */
 export const TRILHA = ['bandeira', 'meio', 'cume', 'limpa'];
@@ -123,7 +134,7 @@ const dayOf = (t) => new Date(t).setHours(0, 0, 0, 0);
 const prevWeek = (k) => weekStart(k - 3 * DAY); // sexta da semana anterior → a segunda dela (não depende de horário de verão)
 const isValid = (s) => treinoCount(s) >= XP_RULES.minSets;
 const zero = () => ({ treinos: 0, semanas: 0, semanasSeq: 0, meta: 0, metaSeq: 0, recordes: 0, recSem1: 0, recSem3: 0, recMes: 0, evolucao: 0, ton: 0,
-  cheia: 0, cheiaSeq: 0, musculos: 0, corpo: 0, wod: 0, wodRec: 0, km: 0, kmTreino: 0, cardioH: 0, cardioMin: 0, gps: 0, plano: 0, bandeira: 0, meio: 0, cume: 0, limpa: 0 });
+  cheia: 0, cheiaSeq: 0, musculos: 0, corpo: 0, wod: 0, wodRec: 0, wodDia: 0, km: 0, kmTreino: 0, cardioH: 0, cardioMin: 0, gps: 0, plano: 0, bandeira: 0, meio: 0, cume: 0, limpa: 0, vias: 0, murph: 0 });
 
 /**
  * Refaz o histórico em ordem de data. Devolve as métricas finais (`m`) e a data do treino em que cada badge foi ganha
@@ -133,13 +144,16 @@ const zero = () => ({ treinos: 0, semanas: 0, semanasSeq: 0, meta: 0, metaSeq: 0
  * histórico, em js/rotas.js). `plano` = data (ms) em que o plano da subida foi aceito, ou null: é o que dá a badge
  * da Trilha Ascent, na data do aceite e sem depender de treino. `trilha` = { bandeira, meio, cume, limpa } (0 a 1 cada, de
  * SU.trilhaBadges): as badges da subida em andamento; sem data própria (quem guarda a data é o app, ao ver a badge sair).
+ * Vias clássicas: cada sessão com carimbo de via válido (viaDe) soma a via, se ainda não vista; a do Murph dá `murph`.
+ * Wod do dia: cada sessão com a recompensa nova (wod.xp === 2), concluída (concluido) e com o carimbo do Wod do dia válido
+ * (SO.carimbo) soma o `dia` do carimbo, se ainda não visto: `wodDia` = dias diferentes.
  */
 export function replay(sessions, exercises = {}, { goal = 4, wodRecords = new Set(), plano = null, trilha = null } = {}) {
   const list = [...(sessions || [])].sort((a, b) => a.date - b.date);
   const recEx = recordExercises(list, exercises);
   const m = zero(); const dates = {}; const goalOf = typeof goal === 'function' ? (k) => Math.max(1, +goal(k) || 1) : () => Math.max(1, +goal || 1);
   const weeks = new Map(); // segunda-feira → { days:Set, valid, rec, groups:Set }
-  const months = new Map(); const evo = new Set(); const mus = new Set(); let kg = 0; let cardioSec = 0;
+  const months = new Map(); const evo = new Set(); const mus = new Set(); const vias = new Set(); const diasWod = new Set(); let kg = 0; let cardioSec = 0;
   const wk = (k) => weeks.get(k);
   /** Semanas seguidas, terminando na semana `k`, em que `ok(semana)` vale. */
   const runAt = (k, ok) => { let n = 0; let cur = k; while (wk(cur) && ok(wk(cur))) { n++; cur = prevWeek(cur); } return n; };
@@ -171,7 +185,11 @@ export function replay(sessions, exercises = {}, { goal = 4, wodRecords = new Se
     m.km += km; m.kmTreino = Math.max(m.kmTreino, km); cardioSec += sec; m.cardioH = cardioSec / 3600; m.cardioMin = Math.max(m.cardioMin, sec / 60);
     if (s.wod?.sig) m.wod++;
     if (wodRecords.has(s)) m.wodRec++;
+    const cw = s.wod?.xp === 2 && concluido(s) ? SO.carimbo(s.wod) : null;
+    if (cw) { diasWod.add(cw.dia); m.wodDia = diasWod.size; }
     if (s.gps) m.gps++;
+    const v = viaDe(s);
+    if (v) { vias.add(v.id); m.vias = vias.size; if (v.id === 'murph') m.murph = 1; }
     m.semanasSeq = Math.max(m.semanasSeq, runAt(k, (x) => x.days.size >= RULES.weekDays));
     m.metaSeq = Math.max(m.metaSeq, runAt(k, (x) => x.valid >= x.goal));
     m.cheiaSeq = Math.max(m.cheiaSeq, runAt(k, (x) => x.days.size >= RULES.strongDays));
@@ -214,5 +232,6 @@ export function logGoal(log, goal, now = Date.now()) {
 export function nextOf(list, id) {
   const b = BY_ID[id]; if (!b) return null;
   if (b.group === 'trilha') return list.find((x) => x.group === 'trilha' && !x.got) || null; // a Trilha Ascent é uma escada só, na ordem do grupo
+  if (b.group === 'vias') return list.find((x) => x.group === 'vias' && !x.got) || null; /* Vias clássicas também: o Murph (métrica de uma badge só) aponta a primeira do grupo ainda não ganha */
   return list.filter((x) => x.metric === b.metric && !x.got).sort((x, y) => x.target - y.target)[0] || null;
 }

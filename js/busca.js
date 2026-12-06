@@ -4,6 +4,7 @@
 // ("peito halter"). Funções puras, sem DOM. Nada é gravado e o catálogo (js/exdata.js) não muda: a lista de
 // "também é cardio" abaixo é só um índice a mais, usado pela busca.
 import { MUSCLES, GROUPS } from './data.js';
+import { REGIONS, regioesDe } from './regioes.js';
 
 export const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -59,10 +60,57 @@ const eq = (k) => (e) => e.equip.includes(k);
 
 // Outros nomes que as pessoas usam para cada músculo (o nome da tela já vale).
 const MUSCLE_ALIAS = {
-  peito: ['peitoral', 'peitorais'], costas: ['dorsal', 'dorsais'], ombros: ['deltoide', 'deltoides'], abdomen: ['abs', 'abdominal', 'abdominais', 'barriga'],
+  peito: ['peitoral', 'peitorais'], ombros: ['deltoide', 'deltoides'], abdomen: ['abs', 'abdominal', 'abdominais', 'barriga'],
   quadriceps: ['quadri'], posterior: ['isquiotibiais', 'posteriores'], gluteos: ['bunda', 'gluteo'], panturrilha: ['panturrilhas', 'batata'],
   antebraco: ['antebracos', 'punho'], trapezio: ['trapezios'], lombar: ['lombares'], adutores: ['adutor'], abdutores: ['abdutor'], pescoco: ['cervical'],
 };
+
+// Partes do músculo (regiões, etapa 4, 05/12/2026): outros nomes de cada uma (o nome da tela já vale). "dorsal" passou do
+// grupo Costas para a região Dorsais: quem busca "dorsal" quer a puxada, não a remada.
+const REGION_ALIAS = {
+  'peito-sup': ['peitoral superior', 'peito alto', 'parte superior do peito', 'parte de cima do peito', 'clavicular'],
+  'peito-med': ['peitoral medio', 'meio do peito', 'esternal'],
+  'peito-inf': ['peitoral inferior', 'peito baixo', 'parte inferior do peito', 'parte de baixo do peito'],
+  'costas-dorsal': ['dorsal', 'grande dorsal', 'latissimo', 'lats'],
+  'costas-meio': ['romboide', 'romboides', 'costas meio'],
+  'trap-sup': ['trapezio alto', 'trapezio de cima'],
+  'trap-med': ['trapezio do meio'],
+  'trap-inf': ['trapezio baixo', 'trapezio de baixo'],
+  'ombro-ant': ['deltoide anterior', 'deltoide frontal', 'frente do ombro', 'ombro frontal'],
+  'ombro-lat': ['deltoide lateral', 'deltoide medio', 'lateral do ombro'],
+  'ombro-post': ['deltoide posterior', 'posterior de ombro', 'posterior do ombro', 'parte de tras do ombro'],
+  'ombro-mang': ['manguito', 'rotadores', 'rotador', 'rotadores do ombro'],
+  // fase B (05/12/2026): braços
+  'biceps-longa': ['biceps cabeca longa', 'cabeca longa biceps', 'biceps longo', 'parte de fora do biceps'],
+  'biceps-curta': ['biceps cabeca curta', 'cabeca curta biceps', 'biceps curto', 'parte de dentro do biceps'],
+  braquial: ['braquial anterior'],
+  'tri-longa': ['triceps cabeca longa', 'cabeca longa triceps', 'triceps longo'],
+  'tri-lateral': ['triceps cabeca lateral', 'cabeca lateral triceps', 'triceps lateral'],
+  'tri-medial': ['triceps cabeca medial', 'cabeca medial triceps', 'triceps medial'],
+  'ante-flex': ['flexores', 'flexor do punho', 'flexores do punho', 'antebraco flexores'],
+  'ante-ext': ['extensores', 'extensor do punho', 'extensores do punho', 'antebraco extensores'],
+  braquiorradial: ['braquio radial'],
+  // fase B (05/12/2026): abdômen ("infra" e "supra" são como muita academia chama)
+  'abd-sup': ['abdominal superior', 'abdominais superiores', 'abdomen alto', 'parte de cima do abdomen', 'supra', 'abdominal supra'],
+  'abd-inf': ['abdominal inferior', 'abdominais inferiores', 'abdomen baixo', 'parte de baixo do abdomen', 'infra', 'abdominal infra'],
+  obliquos: ['obliquo', 'obliquo externo', 'obliquo interno', 'abdominal obliquo', 'abdominais obliquos', 'lateral do abdomen'],
+  // fase B (06/12/2026): pernas
+  'gl-maximo': ['gluteo max', 'gluteos maximos', 'gluteo maior'],
+  'gl-medio': ['gluteos medios', 'lateral do gluteo', 'gluteo lateral'],
+  gastrocnemio: ['gastrocnemios', 'gemeos', 'gastro'],
+  soleo: ['soleos'],
+  tibial: ['tibial', 'tibiais', 'canela', 'frente da canela'],
+  'reto-femoral': ['reto da coxa', 'rectus femoris'],
+  vastos: ['vasto', 'vasto lateral', 'vasto medial', 'vasto intermedio', 'vmo'],
+};
+/**
+ * Atende quem tem a parte como alvo (peso 1, js/regioes.js); se o músculo dela não é o principal, vem depois.
+ * exact: só a palavra inteira vale ("rom" de romeno, "lat" de lateral e "este" não puxam romboides, lats e esternal).
+ */
+const regionTerm = (id) => ({
+  label: REGIONS[id].nome, exact: true, keys: [norm(REGIONS[id].nome), ...(REGION_ALIAS[id] || [])],
+  test: (e) => regioesDe(e)?.[id] === 1, weak: (e) => e.primary !== REGIONS[id].g,
+});
 
 /**
  * O que a busca entende além do nome. keys: palavras ou expressões (já sem acento, minúsculas); test: o exercício
@@ -89,6 +137,7 @@ export const TERMS = [
   { label: 'Rolo', keys: ['rolo', 'liberacao'], test: eq('rolo') },
   { label: 'Banco', keys: ['banco'], test: eq('banco') },
   ...Object.entries(MUSCLES).map(([m, label]) => ({ label, keys: [norm(label), ...(MUSCLE_ALIAS[m] || [])], test: (e) => e.primary === m })),
+  ...Object.keys(REGIONS).map(regionTerm),
   { label: 'Pernas', keys: ['pernas', 'inferiores', 'membros inferiores'], test: inGroup('Pernas') },
   { label: 'Braços', keys: ['bracos'], test: inGroup('Braços') },
   { label: 'Core', keys: ['core'], test: inGroup('Core') },
@@ -120,7 +169,7 @@ export function parse(q) {
   const phrases = [];
   for (const [k, t] of PHRASES) if (rest.includes(` ${k} `)) { rest = rest.replace(` ${k} `, ' '); if (!phrases.includes(t)) phrases.push(t); }
   const words = rest.trim().split(' ').filter((w) => w && !STOP.has(w)).map((w) => ({
-    w, terms: [...new Set(SINGLE.filter(([k]) => k === w || (w.length >= MIN_PREFIX && k.startsWith(w))).map(([, t]) => t))],
+    w, terms: [...new Set(SINGLE.filter(([k, t]) => k === w || (!t.exact && w.length >= MIN_PREFIX && k.startsWith(w))).map(([, t]) => t))],
   }));
   const labels = [...new Set([...phrases, ...words.flatMap((x) => x.terms)].map((t) => t.label))];
   return { nq, phrases, words, labels };

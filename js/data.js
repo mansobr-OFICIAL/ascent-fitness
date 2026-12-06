@@ -37,9 +37,10 @@ export const MECHANIC = { compound: 'Composto', isolation: 'Isolado' };
 // Exercícios medidos em segundos (o campo 'reps' guarda segundos): prancha.
 // Exercícios medidos em segundos: prancha e os de cardio (o campo 'reps' guarda os segundos). Pular corda fica de fora: conta saltos.
 // Os exercícios extras (data/extras_pt.json) dizem isso no próprio registro, com "z": 1 (as variações de prancha, 24/11/2026).
-const TIME_IDX = new Set([541, 87, 88, 259, 369, 580, 613, 615, 691, 742, 791, 822, 847]);
-// Cardio com distância: o treino ganha um campo de km no lugar da carga (esteira, bicicleta, remo, elíptico, trilha, patinação).
-const KM_IDX = new Set([87, 88, 259, 369, 580, 613, 615, 691, 822, 847]);
+// A corrida na rua (897, extra de 04/12/2026) tem tempo e distância como as outras corridas: entra nas duas listas.
+const TIME_IDX = new Set([541, 87, 88, 259, 369, 580, 613, 615, 691, 742, 791, 822, 847, 897]);
+// Cardio com distância: o treino ganha um campo de km no lugar da carga (esteira, bicicleta, remo, elíptico, trilha, patinação, rua).
+const KM_IDX = new Set([87, 88, 259, 369, 580, 613, 615, 691, 822, 847, 897]);
 
 export const EXERCISES = EXDATA.map((r, idx) => ({
   id: r.i, idx, nome: r.n, en: r.e,

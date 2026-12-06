@@ -1,7 +1,7 @@
 // Imagens para compartilhar (1080 × 1350, formato vertical do Instagram e do WhatsApp) no visual Volt.
 // O app monta um "cartão" com textos já formatados; este módulo só desenha. Nunca recebe medidas nem peso do corpo.
 // wrapText e fitLines são puras (testadas em Node); renderCard usa canvas e precisa do navegador.
-import { currentSet, baseUrl, maskUrl } from './bodythumb.js';
+import { currentSet, baseUrl, maskUrl, layersFor } from './bodythumb.js';
 import { MARCA_BOX, MARCA_GRAD, MARCA_PATHS } from './marca.js';
 
 export const W = 1080;
@@ -82,7 +82,7 @@ async function drawBody(ctx, body, x, y, w, maxH, base, thumbs) {
   if (bh > maxH) { bh = maxH; bw = (maxH * t.w) / t.h; }
   const bx = x + (w - bw) / 2;
   ctx.drawImage(baseImg, bx, y, bw, bh);
-  const layers = Object.entries(body.colors || {}).filter(([m, c]) => t.masks[m] && c);
+  const layers = layersFor(body.view, body.colors, thumbs).filter(([, c]) => typeof c === 'string'); // regiões no lugar do grupo, como nas miniaturas
   const masks = await Promise.all(layers.map(([m]) => loadImg(maskUrl(body.view, m, base))));
   const off = document.createElement('canvas'); off.width = Math.round(bw); off.height = Math.round(bh);
   const o = off.getContext('2d');

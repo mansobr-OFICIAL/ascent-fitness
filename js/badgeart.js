@@ -34,11 +34,14 @@ const SHAPES = {
   penta: (k) => `<polygon points="${poly(5, 45 * k, 0)}"/>`,
   // marco de trilha (grupo Trilha Ascent, 24/11/2026): a pedra de marcação do caminho, base reta e topo em arco
   marco: (k) => `<path transform="translate(50 49) scale(${k}) translate(-50 -49)" d="M16 84V42a34 34 0 0 1 68 0v42a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6z"/>`,
+  // rocha (grupo Vias clássicas, 04/12/2026): heptágono, a pedra do paredão; só estas badges usam
+  rocha: (k) => `<polygon points="${poly(7, 44 * k, 0)}"/>`,
 };
 const SHAPE_OF = {
   treinos: 'hex', semanas: 'shield', semanasSeq: 'shield', meta: 'circle', metaSeq: 'circle', recordes: 'burst', recSem1: 'burst', recSem3: 'burst', recMes: 'burst',
-  evolucao: 'diamond', ton: 'oct', cheia: 'square', cheiaSeq: 'square', musculos: 'hexflat', corpo: 'hexflat', wod: 'circle', wodRec: 'circle',
+  evolucao: 'diamond', ton: 'oct', cheia: 'square', cheiaSeq: 'square', musculos: 'hexflat', corpo: 'hexflat', wod: 'circle', wodRec: 'circle', wodDia: 'circle',
   km: 'penta', kmTreino: 'penta', cardioH: 'penta', cardioMin: 'penta', gps: 'penta', plano: 'marco', bandeira: 'marco', meio: 'marco', cume: 'marco', limpa: 'marco',
+  vias: 'rocha', murph: 'rocha',
 };
 
 const STAR = 'M50 27l5.3 11.2 12.2 1.5-9 8.4 2.4 12.1L50 54.3 39.1 60.2l2.4-12.1-9-8.4 12.2-1.5z';
@@ -64,6 +67,9 @@ const GLYPH = {
   corpo: `<g transform="translate(50 46) scale(.78) translate(-50 -46)">${FIGURE}</g><circle cx="50" cy="45" r="20"/>`,
   wod: `${WATCH}<path d="M50 47V38M50 47l6 4"/>`,
   wodRec: `${WATCH}<path d="M52 38l-7 10h5l-2 8 7-10h-5z" fill="currentColor" stroke-width="1.5"/>`,
+  // Wod do dia (04/12/2026): o relógio do grupo com um sol pequeno no lugar dos ponteiros (círculo e oito raios curtos)
+  wodDia: `${WATCH}<circle cx="50" cy="47" r="3.2" fill="currentColor" stroke-width="1.5"/>`
+    + '<path d="M50 40.5V37M54.6 42.4l2.5-2.5M56.5 47H60M54.6 51.6l2.5 2.5M50 53.5V57M45.4 51.6l-2.5 2.5M43.5 47H40M45.4 42.4l-2.5-2.5" stroke-width="2"/>',
   km: '<path d="M38 60c0-13 24-7 24-22"/><circle cx="38" cy="60" r="3" fill="currentColor"/><circle cx="62" cy="34" r="3" fill="currentColor"/>',
   kmTreino: '<path d="M40 62V28M40 30l22 7-22 8"/>',
   cardioH: '<path d="M50 61C37 51 32 45 32 38a9 9 0 0 1 18-2 9 9 0 0 1 18 2c0 7-5 13-18 23z"/>',
@@ -76,9 +82,17 @@ GLYPH.bandeira = '<path d="M34 63h28"/><path d="M45 63V27"/><path d="M45 27l19 7
 GLYPH.meio = '<circle cx="50" cy="44" r="16"/><path d="M50 28a16 16 0 0 0 0 32z" fill="currentColor"/><path d="M30 66h40" opacity=".55"/>';
 GLYPH.cume = '<path d="M24 64h52"/><path d="M28 64 41 45l7 7 11-24 17 36"/><path d="M59 28V17"/><path d="M59 17l10 3.6-10 3.6z" fill="currentColor"/>';
 GLYPH.limpa = `<path d="M30 63C42 62 42 53 50 48S61 40 66 34"/><circle cx="35" cy="62" r="2.8" fill="currentColor"/><circle cx="46" cy="52" r="2.8" fill="currentColor"/><circle cx="56" cy="44" r="2.8" fill="currentColor"/><g transform="translate(46 8) scale(.52)"><path d="${STAR}" fill="currentColor"/></g>`;
+/** Via de escalada (Vias clássicas, 04/12/2026): linha que sai do chão e sobe em zigue-zague; as três chapeletas ficam nas curvas, de baixo para cima. */
+const ROTA = [[42, 64], [57, 54], [43, 44], [58, 34], [50, 26]];
+/** Desenho da via; `bolt([x, y], i)` desenha a chapeleta i (1 a 3); `chao` = a linha do chão, mais apagada (como no cume da Trilha). */
+const rota = (bolt, chao = true) => `${chao ? '<path d="M32 64h36" opacity=".55"/>' : ''}<path d="M${ROTA.map((p) => p.join(' ')).join('L')}"/>${[1, 2, 3].map((i) => bolt(ROTA[i], i)).join('')}`;
+GLYPH.vias = rota(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="currentColor"/>`);
+// o colete do Murph (o colete com peso), com a mesma via pequena no peito
+GLYPH.murph = '<path d="M39 26h5c1 6 3 9 6 9s5-3 6-9h5v7c4 2 6 6 6 11v20H33V44c0-5 2-9 6-11z"/>'
+  + `<g transform="translate(50 52) scale(.42) translate(-50 -45)" stroke-width="5">${rota(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.4" fill="currentColor"/>`, false)}</g>`;
 const UNIT = { ton: ' t', km: ' km', kmTreino: ' km', cardioH: ' h', cardioMin: ' min' };
 /** Plaquetas com palavra no lugar do número (métrica-meta → texto): a meta 1 de "plano" não diz nada como número. */
-const WORD = { 'plano-1': 'BASE', 'bandeira-1': '1ª', 'meio-1': '½', 'cume-1': 'CUME', 'limpa-1': '100%' };
+const WORD = { 'plano-1': 'BASE', 'bandeira-1': '1ª', 'meio-1': '½', 'cume-1': 'CUME', 'limpa-1': '100%', 'murph-1': 'MURPH' };
 /** Texto da plaqueta: a meta com a unidade ("500", "10 t", "21 km") ou a palavra da badge ("BASE"). */
 export const plate = (b) => WORD[`${b.metric}-${b.target}`] || `${b.target}${UNIT[b.metric] || ''}`;
 
@@ -141,6 +155,22 @@ export function levelSvg(level, { size = 64, cls = '', standalone = false } = {}
     + `<path d="M38 35 50 19l12 16M44.5 35l5.5-7.3 5.5 7.3" fill="none" stroke="${F.a}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`
     + `<text x="50" y="46.5" text-anchor="middle" font-family="'Barlow Condensed', Inter, sans-serif" font-weight="700" font-size="7.4" letter-spacing="2.2" fill="${F.b}">NÍVEL</text>`
     + `<text x="50" y="${n.length > 2 ? 71 : 74}" text-anchor="middle" font-family="'Barlow Condensed', Inter, sans-serif" font-weight="800" font-size="${fs}" fill="${F.a}">${n}</text></g></svg>`;
+}
+
+/**
+ * Medalha da via clássica (04/12/2026): disco com aro no metal da marca (1 Bronze, 2 Prata, 3 Ouro) e a via com as
+ * chapeletas acesas até a marca. Marca 0 = cinza, nenhuma acesa. Usa os gradientes de DEFS_SVG.
+ */
+export function viaSvg(marca, { size = 64, cls = '' } = {}) {
+  const n = Math.max(0, Math.min(3, Math.floor(+marca) || 0)); const t = n + 1; const F = FINISH[t];
+  const metal = n ? `url(#bdg${t})` : STEEL; const ink = n ? F.a : STEEL;
+  const bolt = ([x, y], i) => (i <= n ? `<circle cx="${x}" cy="${y}" r="4" fill="${ink}" stroke="none"/>` : `<circle cx="${x}" cy="${y}" r="3.4" fill="${CORE}" stroke-width="1.8"/>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="bdg via ${cls}" viewBox="0 0 100 100" width="${size}" height="${size}" role="img" aria-hidden="true">`
+    + `<circle cx="50" cy="50" r="44" fill="${CORE}" stroke="${metal}" stroke-width="3.6"/>`
+    + (n ? `<circle cx="50" cy="50" r="41.5" fill="url(#bdgm${t})"/>` : '')
+    + (n === 3 ? `<circle cx="50" cy="50" r="39.6" fill="none" stroke="${F.a}" stroke-width=".6" opacity=".5"/>` : '')
+    + `<circle cx="50" cy="50" r="36" fill="none" stroke="${metal}" stroke-width="1.4" opacity="${n ? 0.75 : 0.45}"/>`
+    + `<g transform="translate(0 5)" fill="none" stroke="${ink}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">${rota(bolt)}</g></svg>`;
 }
 
 /**

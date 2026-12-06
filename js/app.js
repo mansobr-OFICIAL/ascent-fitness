@@ -30,6 +30,8 @@ import * as IMP from './impacto.js';
 import * as SR from './series.js';
 SR.setExerciseMap(BY_ID); // cardio por tempo conta pelos minutos no XP (js/series.js)
 import * as WOD from './wod.js';
+import * as VI from './vias.js';
+import * as CLS from './classicos.js';
 import * as CR from './cronometro.js';
 import * as GPS from './gps.js';
 import * as RT from './rotas.js';
@@ -37,6 +39,10 @@ import * as GX from './gpx.js';
 import * as RU from './rotaui.js';
 import * as MV from './mapaviva.js';
 import * as CRI from './criar.js';
+import * as CLT from './classicostela.js';
+import * as SOT from './sorteiotela.js';
+import * as XA from './xpaprox.js';
+import * as VT from './viastela.js';
 import * as UV from './ultimavez.js';
 import * as EQ from './equipsvg.js';
 import * as SJ from './saltos.js';
@@ -46,6 +52,7 @@ import * as TO from './tour.js';
 import * as BU from './busca.js';
 import * as NT from './notas.js';
 import * as CA from './calor.js';
+import * as RG from './regioes.js';
 import * as US from './uso.js';
 import * as SEL from './seletor.js';
 import { GOALS, FIELD, callName, latest as bodyLatest } from './body.js';
@@ -60,6 +67,7 @@ import * as UPD from './atualizar.js';
 import * as RX from './rolagemx.js';
 import * as MP from './mapa.js';
 import * as CMA from './cumearrasto.js';
+import * as PE from './pedras.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
@@ -122,11 +130,11 @@ const dstr = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', mo
 const kfmt = (n) => (n >= 1000 ? `${(Math.round(n / 100) / 10).toLocaleString('pt-BR')}k` : String(Math.round(n)));
 const DAY = E.DAY;
 
-const APP_VERSION = '1.0.24'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
+const APP_VERSION = '1.0.26'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
 window.APP_VERSION_BOOT = 'v' + APP_VERSION;
 let st = S.load();
 if (HI.linkRoutines(st.sessions, st.routines)) S.save(); // treinos importados antes (sem rotina) passam a contar como rotina feita
-let lib = { q: '', muscle: null, not: [], cat: '', mine: true, fav: false, limit: 60 }; // not: músculos excluídos (2º toque no botão do músculo)
+let lib = { q: '', muscle: null, reg: null, not: [], cat: '', mine: true, fav: false, notas: false, limit: 60 }; // not: músculos excluídos (2º toque no botão do músculo); reg: parte do músculo escolhido (05/12/2026)
 let sum = { mode: 'week', ref: Date.now() };
 /** Aba do Resumo (22/11/2026): 'stats' (números e gráfico), 'corpo' (músculos treinados) ou 'geral' (calendário, treinos e conquistas do período). */
 let stab = 'stats';
@@ -135,18 +143,18 @@ let exTab = 'mes'; // período dos marcos na ficha do exercício
 let exHistN = 8; // quantos treinos do histórico do exercício aparecem
 let genSel = new Set();
 let pickCb = null;
-let pickCtx = { title: '', mine: false, q: '', chips: {} };
+let pickCtx = { title: '', mine: false, q: '', chips: {}, notas: false };
 /** Busca de exercício para adicionar (ao treino ou a uma rotina). Tocar num exercício abre o cartão dele antes de adicionar. */
 // Atalhos da busca ao adicionar exercício: mostram o que a busca entende (tocar preenche a busca; tocar de novo limpa).
 const PICK_QUICK = ['Cardio', 'Em casa', 'Halteres', 'Máquinas', 'Pernas', 'Braços', 'Core', 'Alongamento'];
 // 26/11/2026 (pedido do André): cada atalho tem 3 toques (liga, exclui da busca, desliga), vários ao mesmo tempo e junto com o texto (busca.js).
-const pickQuick = (chips) => `<div class="chips pquick">${PICK_QUICK.map((t) => BU.chipHtml('pick-q', t, chips?.[t])).join('')}</div>`;
+const pickQuick = (chips, notas) => `<div class="chips pquick"><button class="chip${notas ? ' on' : ''}" data-action="pick-notas" aria-pressed="${!!notas}">Com notas</button>${PICK_QUICK.map((t) => BU.chipHtml('pick-q', t, chips?.[t])).join('')}</div>`;
 /** Lista do diálogo de adicionar exercício: texto + atalhos. Com texto ou atalho, a lista deixa de se limitar ao "meu equipamento". */
-const pickFilter = () => ({ q: pickCtx.q, chips: pickCtx.chips, mine: pickCtx.q || BU.chipsOn(pickCtx.chips) ? false : pickCtx.mine });
-function openPick(title, mine, q = '', chips = {}) {
-  pickCtx = { title, mine, q, chips };
+const pickFilter = () => ({ q: pickCtx.q, chips: pickCtx.chips, notas: pickCtx.notas, mine: pickCtx.q || BU.chipsOn(pickCtx.chips) || pickCtx.notas ? false : pickCtx.mine });
+function openPick(title, mine, q = '', chips = {}, notas = false) {
+  pickCtx = { title, mine, q, chips, notas };
   openModal(`<h2>${esc(title)}</h2><div class="sbox"><input id="pq" class="search" type="search" placeholder="Nome, músculo, cardio, halter…" autocomplete="off" value="${esc(q)}" aria-label="Buscar exercício"></div>
-    <div id="pquick">${pickQuick(chips)}</div>
+    <div id="pquick">${pickQuick(chips, notas)}</div>
     <div id="plist" class="plist">${exList(pickFilter(), 'pick', 40)}</div>`);
 }
 /** Anotações do exercício (26/11/2026): cada uma com dia, hora e o treino em que foi escrita. */
@@ -179,20 +187,20 @@ function saveNote(id, ta) {
 }
 
 /** Avatar da busca (01/12/2026, pedido do André: "além do vídeo e da descrição, o avatar mostrando os músculos ativados"): frente e costas em miniatura, alvo na cor forte e auxiliares na fraca. Estático, porque o 3D da tela só monta um corpo por vez. */
-function avatarEx(wp) {
+function avatarEx(wp, e) {
   if (!wp.length) return '';
-  const colors = Object.fromEntries(wp.map((r) => [r.m, r.target ? SK.hot : SK.hot2]));
+  const colors = exCores(e, wp);
   return `<div class="pkfig" aria-label="Músculos ativados: ${wp.map((r) => MUSCLES[r.m]).join(', ')}">${skThumb('ff', colors, { aura: null })}${skThumb('bf', colors, { aura: null })}</div>`;
 }
 function pickPreview(id) {
   const e = BY_ID[id]; if (!e) return;
   const wp = E.workingPercents(e);
-  const pct = wp.map((r) => `<div class="wm"><div class="row"><span>${MUSCLES[r.m]}</span>${r.target ? tag('Alvo', 'info') : ''}<b class="grow right">${r.pct}%</b></div><div class="bar2"><i style="width:${r.pct}%" class="${r.target ? '' : 'sec'}"></i></div></div>`).join('');
+  const pct = musculoRows(e, wp);
   const chips = [tag(`Nível: ${LEVELS[e.level] || '-'}`), e.mechanic ? tag(MECHANIC[e.mechanic]) : '', tag(CATEGORIES[e.cat] || e.cat), ...e.equip.map((q) => tag(EQUIP[q], 'info'))].join('');
   openModal(`<h2>${esc(e.nome)}</h2>
     <div class="animwrap">${animBox(e)}</div>
     <div class="chips tight">${chips}</div>
-    <h4>Músculos trabalhados</h4>${avatarEx(wp)}${pct || '<small class="muted">Sem dados de músculo.</small>'}
+    <h4>Músculos trabalhados</h4>${avatarEx(wp, e)}${pct || '<small class="muted">Sem dados de músculo.</small>'}${porqueHtml(e)}
     <h4>Como executar</h4>
     ${e.stepsPt ? `<ol class="cues">${e.stepsPt.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
     ${e.cues ? `<ul class="cues">${e.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
@@ -314,6 +322,25 @@ const diaTxt = (n) => `${n} dia${n === 1 ? '' : 's'}`;
 const skinTight = (k) => k.risk && k.daysLeft - k.missing <= 1;
 const recColor = (pct) => { const k = E.recoveryState(pct); return k === 'fresh' ? 'var(--fresh)' : P.recoveryColor(k, SK); };
 const heatColor = (v) => P.heatColor(v, SK);
+/* Regiões musculares (js/regioes.js, pedido do André de 04/12/2026): o corpo pinta as partes do músculo (peito superior,
+   ombro lateral...) junto com os grupos. `inten`: intensidade de cada grupo (0 a 1, a mesma da cor dele); `itens`: [{ ex, n }]
+   com a carga de cada exercício de onde ela saiu. As contas por grupo (séries, recuperação, XP) não mudam. */
+function comRegioes(colors, inten, itens, cor = heatColor) {
+  const out = { ...colors };
+  for (const [r, v] of Object.entries(RG.paraPintar(inten, RG.fracoes(itens, BY_ID)))) out[r] = cor(v);
+  return out;
+}
+const itensSeries = (sessions) => sessions.flatMap((s) => s.entries.map((en) => ({ ex: en.ex, n: SR.workCount(en.sets) }))); // como E.muscleSets
+const itensFeitos = (entries) => (entries || []).map((en) => ({ ex: en.ex, n: CA.cargaFeita((en.sets || []).map((x) => (x && x.done === false ? x : { ...x, done: true }))) })); // como CA.intensidadesDoTreino
+/** Linhas "Músculos trabalhados" (ficha e prévia da busca): % de cada músculo e, quando há dado, a parte trabalhada. */
+const musculoRows = (e, wp) => wp.map((r) => { const rg = RG.textoRegioes(e, r.m); return `<div class="wm"><div class="row"><span>${MUSCLES[r.m]}</span>${r.target ? tag('Alvo', 'info') : ''}<b class="grow right">${r.pct}%</b></div>
+      <div class="bar2"><i style="width:${r.pct}%" class="${r.target ? '' : 'sec'}"></i></div>${rg ? `<small class="muted rg-foco">${esc(rg)}</small>` : ''}</div>`; }).join('');
+/** Frase de por que o exercício trabalha aquela parte do músculo (js/regioesdata.js); vazio quando não há. */
+const porqueHtml = (e) => { const t = RG.porqueDe(e); return t ? `<p class="hint rg-pq">${esc(t)}</p>` : ''; };
+/** Nome curto do músculo de um exercício nas listas: a parte, quando o alvo é uma só (Peito superior), senão o grupo. */
+const musculoCurto = (ex) => { const a = RG.alvoDe(ex); return a ? RG.REGIONS[a].nome : MUSCLES[ex.primary]; };
+/** Cores de um exercício só: alvo na cor forte, auxiliar na fraca; a região alvo do grupo alvo na forte, o resto na fraca. */
+const exCores = (e, wp) => comRegioes(Object.fromEntries(wp.map((r) => [r.m, r.target ? SK.hot : SK.hot2])), Object.fromEntries(wp.map((r) => [r.m, r.target ? 1 : 0.5])), [{ ex: e.id, n: 1 }], (v) => (v >= 0.99 ? SK.hot : SK.hot2));
 const gradbar = () => `<div class="gradbar" style="background:linear-gradient(90deg, ${P.heatRamp(SK).join(', ')})"></div>`; // começa na cor do corpo
 
 function startOfWeek(now = Date.now()) {
@@ -350,6 +377,25 @@ function openModal(html) {
   if (document.documentElement.classList.contains('motion')) requestAnimationFrame(() => countAll($('#dlgbody')));
 }
 const closeModal = () => { const d = $('#dlg'); if (d.open) d.close(); };
+/** Pergunta de sim ou não com a cara do app (02/12/2026, pedido do André: o confirm() do sistema não tem a cara do app). Fica numa folha própria
+ *  (#ask), por cima da que estiver aberta. Devolve uma promessa: true no botão principal; false no outro botão, no Esc, no Voltar ou ao tocar fora. */
+let askRes = null;
+function askApp(titulo, texto, { ok = 'Descartar', no = 'Voltar' } = {}) {
+  return new Promise((res) => {
+    askEnd(false); askRes = res; const d = $('#ask');
+    $('#askbody').innerHTML = `<h2>${esc(titulo)}</h2><p class="hint">${esc(texto)}</p>
+      <div class="rmud"><button class="btn primary block danger" data-action="ask-ok">${esc(ok)}</button><button class="btn outline block" data-action="ask-no">${esc(no)}</button></div>`;
+    if (!d.open) d.showModal();
+  });
+}
+const askEnd = (v) => { const r = askRes; askRes = null; r?.(v); };
+const askClose = () => { const d = $('#ask'); if (d.open) d.close(); };
+/** Com um treino em andamento, pergunta antes de começar outro; aceitando, descarta o atual e segue. */
+function trocarDeTreino(segue) {
+  const a = st.active;
+  askApp('Já tem um treino em andamento', 'Descartá-lo e começar este?', { ok: 'Descartar e começar', no: 'Continuar o atual' })
+    .then((ok) => { if (ok && st.active === a) { RT.remove(a.id); st.active = null; rest = null; N.cancelRest(); S.save(); segue(); } });
+}
 
 /* ---------- componentes ---------- */
 
@@ -371,7 +417,7 @@ function exRow(ex, action) {
   const fav = st.fav[ex.id] ? '<span class="favmark">★</span>' : '';
   const row = `<button class="exrow" data-action="${action}" data-id="${esc(ex.id)}">
     ${thumb(ex)}<span class="exinfo"><b>${esc(ex.nome)} ${fav}</b>
-    <small class="muted">${ex.primary ? MUSCLES[ex.primary] : 'Geral'}${ex.equip.length ? ' · ' + ex.equip.filter((q) => q !== 'banco').map((q) => EQUIP[q]).join(', ') : ''}</small></span>${lastRec(ex.id) ? `<span class="lt">${esc(UV.ago(lastRec(ex.id).date))}</span>` : ''}</button>`;
+    <small class="muted">${ex.primary ? musculoCurto(ex) : 'Geral'}${ex.equip.length ? ' · ' + ex.equip.filter((q) => q !== 'banco').map((q) => EQUIP[q]).join(', ') : ''}</small></span>${lastRec(ex.id) ? `<span class="lt">${esc(UV.ago(lastRec(ex.id).date))}</span>` : ''}</button>`;
   return add ? `<div class="exrowx">${row}${add}</div>` : row;
 }
 
@@ -380,14 +426,16 @@ function exRow(ex, action) {
  * além do nome e do músculo principal, entende categoria ("cardio"), equipamento, grupo e várias palavras. Quem já
  * aparecia com a regra antiga continua na frente e na mesma ordem.
  */
-function filterEx({ q, muscle, cat, mine, fav, chips, not }) {
+function filterEx({ q, muscle, reg, cat, mine, fav, chips, not, notas }) {
   const base = EXERCISES.filter((e) => {
     if (fav && !st.fav[e.id]) return false;
+    if (notas && !NT.tem(st.noteLog, st.notes, e.id)) return false; // "Com notas" (02/12/2026): só o que tem anotação, de qualquer equipamento
     if (muscle && e.primary !== muscle && !e.secondary.includes(muscle)) return false;
+    if (reg && RG.regioesDe(e)?.[reg] !== 1) return false; // parte do músculo (2ª fileira da aba Exercícios): só quem a tem de alvo
     if (not?.length && not.includes(e.primary)) return false; // músculo excluído (2º toque no botão do músculo, aba Exercícios)
     if (chips && !BU.chipOk(e, chips)) return false; // atalhos de 3 toques (busca.js)
     if (cat && e.cat !== cat) return false;
-    if (mine && !e.equip.every((x) => st.settings.equipment.includes(x))) return false;
+    if (mine && !notas && !e.equip.every((x) => st.settings.equipment.includes(x))) return false;
     return true;
   }).sort((a, b) => (!!b.cues - !!a.cues) || (a.primary === muscle ? -1 : 0) - (b.primary === muscle ? -1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
   return BU.rank(base, q || '');
@@ -399,7 +447,7 @@ function exList(f, action = 'open-ex', limit = 60) {
   const more = l.length > limit ? `<button class="btn block ghost" data-action="more">Mostrar mais (${l.length - limit})</button>` : '';
   const und = BU.parse(f.q || '').labels; // o que a busca entendeu além do nome ("Cardio", "Halteres")
   const cn = BU.chipNames(f.chips); const sem = [...cn.out, ...(f.not || []).map((m) => MUSCLES[m])]; // atalhos excluídos: "sem Pernas"
-  const mais = [...cn.in, ...und]; const txt = [...mais.map(esc), ...sem.map((n) => `sem ${esc(n)}`)].join(', ');
+  const mais = [...(f.notas ? ['com notas'] : []), ...(RG.REGIONS[f.reg] ? [RG.REGIONS[f.reg].nome] : []), ...cn.in, ...und]; const txt = [...mais.map(esc), ...sem.map((n) => `sem ${esc(n)}`)].join(', ');
   return `<div class="lcount">${l.length} exercício${l.length === 1 ? '' : 's'}${txt ? ` · <span class="lund">${txt}</span>` : ''}</div>` + l.slice(0, limit).map((e) => exRow(e, action)).join('') + more;
 }
 
@@ -418,7 +466,8 @@ const oneMuscle = (m, color = SK.hot, cls = 'mt') => skThumb(BT.pickView({ [m]: 
 function itemsThumb(items, cls = '') {
   const w = BT.muscleWeights(items, BY_ID);
   const k = BT.intensities(w);
-  const colors = Object.fromEntries(Object.entries(k).map(([m, x]) => [m, { c: SK.hot, o: Math.round((0.4 + 0.6 * x) * 100) / 100 }]));
+  const tom = (x) => ({ c: SK.hot, o: Math.round((0.4 + 0.6 * x) * 100) / 100 });
+  const colors = comRegioes(Object.fromEntries(Object.entries(k).map(([m, x]) => [m, tom(x)])), k, (items || []).map((it) => ({ ex: it.ex, n: Math.max(1, +it.sets || 1) })), tom);
   return skThumb(BT.pickView(w), colors, { cls, label: `Músculos: ${topMuscles(w).map((m) => MUSCLES[m]).join(', ')}` });
 }
 const topMuscles = (w, n = 3) => Object.entries(w).sort((a, b) => b[1] - a[1]).slice(0, n).map(([m]) => m);
@@ -428,7 +477,7 @@ function routineMeta(r) {
   const items = r.items.filter((i) => BY_ID[i.ex]);
   const sets = items.reduce((a, i) => a + (+i.sets || 0), 0);
   const min = Math.round((sets * (45 + (st.settings.rest || 90))) / 60 / 5) * 5;
-  if (r.wod) return { n: items.length, sets, min: WOD.estimateMin(items, r.wod), w: BT.muscleWeights(items, BY_ID), wod: r.wod };
+  if (r.wod) return { n: items.length, sets, min: WOD.estimateRoutine(r, items), w: BT.muscleWeights(items, BY_ID), wod: r.wod };
   return { n: items.length, sets, min, w: BT.muscleWeights(items, BY_ID) };
 }
 /** Tipo da rotina para a cor (pedido do André, 14/11/2026): musculação, Wod por tempo, EMOM, AMRAP ou cardio. */
@@ -475,8 +524,8 @@ function muscleClick(m) {
   }
   if (location.hash.startsWith('#/resumo')) { location.hash = `#/musculo/${m}/s`; return; } // exercícios do período que geraram o destaque
   if (location.hash.startsWith('#/recuperar')) { location.hash = `#/musculo/${m}/r`; return; } // exercícios dos últimos 7 dias
-  if (location.hash.startsWith('#/biblioteca')) { lib.muscle = lib.muscle === m ? null : m; lib.not = lib.not.filter((x) => x !== m); lib.limit = 60; lib.bodyOpen = true; render(); }
-  else if (!location.hash.startsWith('#/ex/')) { lib.muscle = m; lib.limit = 60; location.hash = '#/biblioteca'; }
+  if (location.hash.startsWith('#/biblioteca')) { lib.muscle = lib.muscle === m ? null : m; lib.reg = null; lib.not = lib.not.filter((x) => x !== m); lib.limit = 60; lib.bodyOpen = true; render(); }
+  else if (!location.hash.startsWith('#/ex/')) { lib.muscle = m; lib.reg = null; lib.limit = 60; location.hash = '#/biblioteca'; }
 }
 
 let lastPulse = null; // { groups, t }: músculos do treino recém-concluído (pulsam ao abrir o 3D logo depois)
@@ -597,10 +646,14 @@ function ensureChallenges(now = Date.now()) {
   }
   return st.challenges[w0];
 }
+/** Marcas novas das Vias clássicas, por sessão, para o XP: Map(sessão → { nome do clássico, marcas }). */
+function viasXp(sessions) {
+  return new Map([...VI.marcas(sessions).novas].map(([s, v]) => [s, { nome: CLS.acha(v.id)?.nome || v.id, marcas: v.marcas }]));
+}
 /** Todo o XP: treinos (recordes refeitos em ordem) + metas semanais + desafios concluídos. */
 function xpAll(sessions = st.sessions) {
   const ch = CH.challengesXP(st.challenges, sessions, BY_ID);
-  return { ...G.xpLedger(sessions, BY_ID, goalFn(), ch.xp, WOD.recordSessions(sessions)), ch, treinos: G.countedTreinos(sessions) };
+  return { ...G.xpLedger(sessions, BY_ID, goalFn(), ch.xp, WOD.recordSessions(sessions), viasXp(sessions)), ch, treinos: G.countedTreinos(sessions) };
 }
 /** Conjunto de nomes de nível em uso no nível `lv` (B opcional, liberado junto com o Ouro; 20/11/2026). */
 const titleSet = (lv) => P.currentTitleSet(st.settings.levelNames, lv);
@@ -663,8 +716,8 @@ function wodRecs() {
 }
 /** A subida em andamento (ou null sem plano aceito): semana, bandeiras, sequência e cume, tudo tirado do histórico (js/subida.js). */
 const subidaNow = () => SU.progresso(st.subida, st.sessions, { goal: goalFn() });
-/** O cume em uso no Início (coleção de cumes, js/colecao.js). Sem coleção guardada, o Básico. */
-const cumeEmUso = () => COL.reparar(st.cumes).uso;
+/** A imagem do Início: o cume em uso (coleção de cumes, js/colecao.js) ou a pedra do Wod em uso, se a pessoa a tem (js/pedras.js). Sem coleção guardada, o Básico. */
+const cumeEmUso = () => PE.imagem(COL.reparar(st.cumes), PE.reparar(st.pedras));
 /** Mapa do percurso que a pessoa escolheu por último no mapa em tela cheia: 'dark' (Mapa, o padrão) ou 'sat' (Satélite). */
 const mapaEstilo = () => (st.settings.mapaEstilo === 'sat' ? 'sat' : 'dark');
 /**
@@ -680,6 +733,16 @@ function colecaoNow() {
   return { col: r.col, g, pend: COL.pendentes(r.col, g), anim: COL.animPendentes(r.col, g) };
 }
 /**
+ * As Pedras do Wod em dia com o histórico (js/pedras.js; 05/12/2026): o que a pessoa tem (`ped`), o que o histórico dá (`g`), as
+ * escolhas de pedra comum que ela ainda não fez (`pend`) e as Premium que pode escolher (`pendP`). Como `colecaoNow`: só grava
+ * quando algo muda (Premium que entraram sozinhas, oferta nova); o campo `st.pedras` é opcional e nasce aqui.
+ */
+function pedrasNow() {
+  const g = PE.ganhos(st.sessions); const r = PE.atualizar(PE.reparar(st.pedras), g);
+  if (r.mudou) { st.pedras = r.ped; S.save(); }
+  return { ped: r.ped, g, pend: PE.pendentes(r.ped, g), pendP: PE.pendPremium(r.ped, g) };
+}
+/**
  * Lembretes do Android (js/avisos.js; pedido do André, 24/11/2026): refaz a lista com o que o app sabe agora e troca o que
  * estava agendado. Só no APK. O app não roda em segundo plano, então isto é chamado ao abrir, ao ir para o fundo e ao
  * mexer nas chaves dos Ajustes. Antes do cadastro (primeiro acesso) nada é agendado.
@@ -687,7 +750,8 @@ function colecaoNow() {
 function avisosNow() {
   if (!N.temLembretes() || !st.onboarded) return;
   try {
-    N.lembretes(AV.lembretes({ agenda: st.agenda, routines: st.routines, sessions: st.sessions, goal: goalFn(), cumePend: colecaoNow().pend,
+    const pd = pedrasNow(); // escolhas de pedra do Wod (comuns e Premium) usam o mesmo lembrete do cume (05/12/2026)
+    N.lembretes(AV.lembretes({ agenda: st.agenda, routines: st.routines, sessions: st.sessions, goal: goalFn(), cumePend: colecaoNow().pend, pedraPend: pd.pend + pd.pendP,
       ativo: !!st.active, livre: livreN() > 0 && !livreOk().ed, cfg: AV.cfgDe(st.settings.avisos) }), AV.idsParaCancelar());
   } catch (e) { console.warn('lembretes', e); }
 }
@@ -718,6 +782,8 @@ function badgesDe(sessions) {
  * adquiridos com a conclusão serão perdidos"). XP, nível, aura, acabamento, recordes e desafios já saem sozinhos (são refeitos
  * dos treinos). O que fica guardado e precisa sair: as badges que só este treino dava (as outras guardadas continuam: sequência
  * quebrada, meta mudada, rota apagada não tiram badge) e, na coleção, o último cume ganho e o movimento que o histórico não dá mais.
+ * Pedras do Wod (05/12/2026): a pedra que o histórico sem o treino não dá mais sai (a mais recente primeiro) e a oferta não devida some
+ * (`ped`, `tirouP` = { pedras, oferta }).
  */
 function perdaDe(s) {
   const sem = st.sessions.filter((x) => x !== s);
@@ -728,7 +794,9 @@ function perdaDe(s) {
   const antes = COL.reparar(st.cumes); const topoSai = !!antes.topo && antes.topo === s.date; // o treino fincou a bandeira do cume da subida
   const g = COL.ganhos(sem, { goal: goalFn(), topo: !!antes.topo && !topoSai });
   const dev = COL.devolver({ ...antes, topo: topoSai ? 0 : antes.topo }, g);
-  return { xp: Math.max(0, xa.total - xb.total), L0, L1, badges, datas, recs: sessionRecordNames(s), col: dev.col, tirou: dev.tirou };
+  const vias = VI.perdidas(st.sessions, s).map((v) => ({ nome: CLS.acha(v.id)?.nome || v.id, marcas: v.marcas })); // marcas que nenhum outro treino dá
+  const devP = PE.devolver(PE.reparar(st.pedras), PE.ganhos(sem));
+  return { xp: Math.max(0, xa.total - xb.total), L0, L1, badges, datas, recs: sessionRecordNames(s), col: dev.col, tirou: dev.tirou, vias, ped: devP.ped, tirouP: devP.tirou };
 }
 const datesNow = (goal) => Object.fromEntries(badgesNow(goal).filter((b) => b.date != null).map((b) => [b.id, b.date]));
 /**
@@ -837,9 +905,9 @@ function inicio() {
   const sub = subidaNow(); // a subida (rotina sugerida aceita), ou null
   // etapa 4 (24/11/2026): a foto do cume em uso inteira no alto, com a saudação por cima; a foto abre a coleção de cumes.
   // Quem tem a subida vê a trilha por cima da foto e o rótulo que leva à tela da subida; quem não tem vê só a foto e o texto.
-  const cl = colecaoNow(); const k = cl.col.uso; const vivo = ANIM_ON && COL.animado(cl.col, k);
+  const cl = colecaoNow(); const k = cumeEmUso(); const vivo = ANIM_ON && COL.animado(cl.col, k); // k pode ser uma pedra do Wod (sem movimento)
   const aviso = cl.pend ? `${cl.pend} cume${cl.pend === 1 ? '' : 's'} para escolher` : cl.col.novo.length ? 'cume novo do Premium' : cl.anim ? `${cl.anim} movimento${cl.anim === 1 ? '' : 's'} para dar` : '';
-  const head = `<div class="phead pcume"><header class="top hola ctopo"><a class="cfundo" href="#/conquistas/cumes" aria-label="Seu cume: ${CU.CENAS[k]}. Abrir a coleção de cumes">${CU.palco(k, { vivo })}</a>${sub ? CU.trilhaTopo(k, sub.W, sub.feitas) : ''}
+  const head = `<div class="phead pcume"><header class="top hola ctopo"><a class="cfundo" href="#/conquistas/cumes" aria-label="${CU.ehPedra(k) ? 'Sua pedra' : 'Seu cume'}: ${CU.nome(k)}. Abrir a coleção de cumes">${CU.palco(k, { vivo })}</a>${sub ? CU.trilhaTopo(k, sub.W, sub.feitas) : ''}
     <div class="hbrand">${marca(36)}<div class="hhello"><h1>Olá${who ? ` ${esc(who)},` : '!'} <span>Pront${pf.sex === 'F' ? 'a' : 'o'} pra ascensão?</span></h1><small class="kicker">${esc(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))}</small></div></div>
     <a class="icon" href="#/ajustes" aria-label="Ajustes">${ic('gear')}</a>
     ${sub ? `<a class="cleg${sub.noCume ? ' topo' : ''}" href="#/subida" aria-label="Sua subida: ${subidaOnde(sub)}, ${sub.feitas} de ${sub.W} bandeiras. Abrir a subida">${sub.noCume ? 'Você chegou ao cume' : 'Sua subida'} <i aria-hidden="true">·</i> <span>${sub.noCume ? 'ver a reavaliação' : subidaOnde(sub)}</span></a>` : ''}
@@ -1093,8 +1161,9 @@ function chalRulesBody(list, all) {
    uma com um assunto inteiro e aberto: Níveis (a subida), Avatar (corpo, acabamento e aura), Badges (a coleção) e XP
    (meta da semana, desafios e de onde vem cada ponto). O app lembra a última aba (ui.ctab); o endereço pode pedir uma:
    #/conquistas/avatar, /xp, /badges, /niveis, /desafios (aba XP com os desafios no topo) ou /<id de uma badge>.
-   Só apresentação: os números são os mesmos de antes. */
-const CTABS = [['niveis', 'Níveis'], ['avatar', 'Avatar'], ['badges', 'Badges'], ['cumes', 'Cumes'], ['xp', 'XP']];
+   Só apresentação: os números são os mesmos de antes. Depois vieram Cumes (24/11/2026) e Vias (04/12/2026: o grau de Wod
+   e o paredão dos clássicos, js/viastela.js), seis abas; #/conquistas/cumes e /vias abrem nelas. */
+const CTABS = [['niveis', 'Níveis'], ['avatar', 'Avatar'], ['badges', 'Badges'], ['cumes', 'Cumes'], ['vias', 'Vias'], ['xp', 'XP']];
 const isCtab = (k) => CTABS.some(([x]) => x === k);
 const ctabOf = (arg) => (isCtab(arg) ? arg : arg === 'desafios' ? 'xp' : arg ? 'badges' : isCtab(ui.ctab) ? ui.ctab : 'niveis');
 
@@ -1156,28 +1225,30 @@ function cumeRegras(goal) {
   return `Os cumes são as fotos do alto do Início. O Básico é seu desde o começo. Os outros ${COL.COMUNS.length - 1} comuns saem por escolha: o app mostra ${R.opcoes} e você fica com 1; os que não escolher voltam nas próximas. Você ganha uma escolha no 1º treino e nos treinos ${tr.slice(1, -1).join(', ')} e ${tr[tr.length - 1]} (treino com ${G.XP_RULES.minSets} séries ou mais). Depois, uma a cada ${R.semanas} semanas com a meta batida (hoje, ${goal} treino${goal === 1 ? '' : 's'} por semana), e mais uma ao chegar ao primeiro cume da sua subida. Escolha não feita fica guardada. O Premium é de quem não falha a semana: a cada ${R.animaCada} semanas seguidas com a meta batida você dá movimento a um cume que já tem, e ${COL.NOVOS.length} cumes só existem com movimento (${COL.NOVOS.map(([k, n]) => `${CU.CENAS[k]} com ${n} seguidas`).join(', ')}). Se a sequência quebrar, o que você ganhou fica e a contagem recomeça.`;
 }
 function ctabCumes() {
-  const { col, g, pend, anim } = colecaoNow(); const goal = st.settings.weekGoal || 4; const L = COL.lista(col); const k = col.uso; const tenho = L.filter((x) => x.tem).length;
-  const uso = `<div class="cuso">${CU.palco(k, { vivo: ANIM_ON && COL.animado(col, k), rotulo: `Cume em uso: ${CU.CENAS[k]}` })}<div class="cnome"><span><small>No seu Início</small><b>${CU.CENAS[k]}</b></span><span class="pill">${tenho}/${L.length}</span></div></div>`;
+  // k = a imagem do Início, que pode ser uma pedra do Wod (05/12/2026): nesse caso nenhum cume da grade fica "em uso"
+  const { col, g, pend, anim } = colecaoNow(); const goal = st.settings.weekGoal || 4; const k = cumeEmUso(); const L = COL.lista(col).map((x) => ({ ...x, uso: x.k === k })); const tenho = L.filter((x) => x.tem).length;
+  const uso = `<div class="cuso">${CU.palco(k, { vivo: ANIM_ON && COL.animado(col, k), rotulo: `${CU.ehPedra(k) ? 'Pedra' : 'Cume'} em uso: ${CU.nome(k)}` })}<div class="cnome"><span><small>No seu Início</small><b>${CU.nome(k)}</b></span><span class="pill">${CU.ehPedra(k) ? `${PE.reparar(st.pedras).tem.length}/${PE.TODAS.length}` : `${tenho}/${L.length}`}</span></div></div>`;
   const avisos = `${pend ? `<div class="cav esc"><span class="grow"><b>${nVezes(pend, 'cume para escolher', 'cumes para escolher')}</b><small>O app mostra ${COL.REGRAS.opcoes} e você fica com 1.</small></span><button class="btn primary small" data-action="cume-escolher">Escolher</button></div>` : ''}${col.novo.map((n) => `<div class="cav nov"><span class="grow"><b>Cume novo do Premium: ${CU.CENAS[n]}</b><small>${COL.NOVOS.find((y) => y[0] === n)[1]} semanas seguidas com a meta batida.</small></span><button class="btn primary small" data-action="cume-novo" data-k="${n}">Ver</button></div>`).join('')}${anim ? `<div class="cav mov"><span class="grow"><b>${nVezes(anim, 'movimento para dar', 'movimentos para dar')}</b><small>Toque num cume seu que esteja parado e dê movimento a ele.</small></span></div>` : ''}`;
   const prox = `<div class="cprox"><div><small>Próxima escolha</small><b>${pend ? 'esperando você escolher' : cumeProxima(g)}</b></div><div><small>Premium · ${nVezes(g.seguidas, 'semana seguida', 'semanas seguidas')}</small><b>${cumePremium(g)}</b></div></div>`;
   const card = (x) => { const nome = CU.CENAS[x.k]; const naOferta = !x.tem && pend > 0 && !!col.oferta?.includes(x.k);
     const estado = x.tem ? (x.uso ? 'no seu Início' : x.anim ? 'seu, com movimento' : 'seu') : x.premium ? `${x.semanas} semanas seguidas` : naOferta ? 'na sua escolha de agora' : 'sai nas escolhas';
     return `<button class="ccard${x.uso ? ' uso' : ''}${x.tem ? '' : ' lock'}" data-action="cume-info" data-k="${x.k}" aria-label="${nome}: ${estado}">${CU.palco(x.k, { mini: true })}${x.uso ? '<span class="ctag ouro">em uso</span>' : col.novo.includes(x.k) ? '<span class="ctag ouro">novo</span>' : ''}${x.tem && x.anim ? '<span class="ctag d">movimento</span>' : ''}${x.tem ? '' : `<span class="clock">${CADEADO}</span>`}<span class="cinfo"><b>${nome}</b><small>${estado}</small></span></button>`; };
-  return `${uso}${avisos}<div class="row"><h3 class="grow">Coleção de cumes</h3>${qh('Coleção de cumes', cumeRegras(goal))}</div>${prox}<div class="cgrid"><h4>Comuns</h4>${L.filter((x) => !x.premium).map(card).join('')}<h4>Só do Premium</h4>${L.filter((x) => x.premium).map(card).join('')}</div>`;
+  return `${uso}${avisos}<div class="row"><h3 class="grow">Coleção de cumes</h3>${qh('Coleção de cumes', cumeRegras(goal))}</div>${prox}<div class="cgrid"><h4>Comuns</h4>${L.filter((x) => !x.premium).map(card).join('')}<h4>Só do Premium</h4>${L.filter((x) => x.premium).map(card).join('')}</div>${pedrasSecao()}`;
 }
 /** Janela de um cume: a foto grande, o que ele é, como sai (se a pessoa não tem) e o que dá para fazer. `previa`: mostra com movimento, só para ver. */
 function cumePopup(k, previa = false) {
   const { col, g, pend, anim } = colecaoNow(); const x = COL.lista(col).find((y) => y.k === k); if (!x) return ''; const nome = CU.CENAS[k]; const goal = st.settings.weekGoal || 4;
+  const uso = x.tem && cumeEmUso() === k; // o que o Início mostra (a pedra que saiu deixa o Início com o último cume, que fica em uso)
   const vivo = ANIM_ON && ((x.tem && x.anim) || previa); let txt = ''; let bot = '';
   if (x.tem) {
     txt = x.premium ? 'Cume do Premium: só existe com movimento.' : x.anim ? 'Seu, com o movimento do Premium.' : `Cume comum, parado. O movimento é do Premium: a cada ${COL.REGRAS.animaCada} semanas seguidas com a meta batida você dá movimento a um cume seu.`;
-    if (!x.uso) bot += `<button class="btn primary block" data-action="cume-usar" data-k="${k}">Usar no Início</button>`;
+    if (!uso) bot += `<button class="btn primary block" data-action="cume-usar" data-k="${k}">Usar no Início</button>`;
     if (!x.premium && !x.anim && anim > 0) bot += `<button class="btn block outline" data-action="cume-animar" data-k="${k}">Dar movimento a este cume</button>`;
   } else if (x.premium) txt = `Sai com ${x.semanas} semanas seguidas com a meta batida (${goal} treino${goal === 1 ? '' : 's'} por semana). Você está com ${g.seguidas}.`;
   else txt = pend > 0 && col.oferta?.includes(k) ? 'Está entre as opções da sua escolha de agora.' : `Sai nas escolhas de 1 entre ${COL.REGRAS.opcoes}. Próxima escolha: ${pend ? 'esperando você escolher' : cumeProxima(g)}.`;
   if (pend > 0 && !x.tem && col.oferta?.includes(k)) bot += '<button class="btn primary block" data-action="cume-escolher">Ver as opções</button>';
   if (ANIM_ON && !vivo) bot += `<button class="btn block outline" data-action="cume-previa" data-k="${k}">Ver como fica com movimento</button>`;
-  return `<div class="cjan cdet${x.tem ? '' : ' lock'}">${CU.palco(k, { vivo, rotulo: nome })}<small class="kicker${x.tem ? ' acc' : ''}">${x.uso ? 'No seu Início' : x.tem ? 'Na sua coleção' : x.premium ? 'Só do Premium' : 'Ainda não é seu'}${previa && !(x.tem && x.anim) ? ' · prévia do movimento' : ''}</small><h2>${nome}</h2><p class="hint">${txt}</p>${bot}<button class="btn block" data-action="close">Fechar</button></div>`;
+  return `<div class="cjan cdet${x.tem ? '' : ' lock'}">${CU.palco(k, { vivo, rotulo: nome })}<small class="kicker${x.tem ? ' acc' : ''}">${uso ? 'No seu Início' : x.tem ? 'Na sua coleção' : x.premium ? 'Só do Premium' : 'Ainda não é seu'}${previa && !(x.tem && x.anim) ? ' · prévia do movimento' : ''}</small><h2>${nome}</h2><p class="hint">${txt}</p>${bot}<button class="btn block" data-action="close">Fechar</button></div>`;
 }
 /** Janela da escolha de 1 entre 3 (as opções ficam guardadas em st.cumes.oferta; a que sobrou da oferta anterior vem marcada). */
 function cumeEscolha() {
@@ -1188,7 +1259,52 @@ function cumeEscolha() {
 function cumeGanho(k, novos = null) {
   const { col, pend } = colecaoNow(); const nome = CU.CENAS[k]; const sem = COL.NOVOS.find((x) => x[0] === k)?.[1];
   const outros = novos && novos.length > 1 ? ` Também entr${novos.length === 2 ? 'ou' : 'aram'}: ${novos.filter((x) => x !== k).map((x) => CU.CENAS[x]).join(', ')}.` : '';
-  return `<div class="cjan cganho">${CU.palco(k, { vivo: ANIM_ON && COL.animado(col, k), rotulo: nome })}<small class="kicker acc">${novos ? 'Cume do Premium liberado' : 'Cume novo na coleção'}</small><h2>${nome}</h2><p class="hint">${novos ? `Você fechou ${sem} semanas seguidas com a meta batida. Este cume só existe com movimento.${outros}` : 'Agora ele é seu: dá para usar no Início quando quiser.'}</p>${col.uso === k ? '' : `<button class="btn primary block" data-action="cume-usar" data-k="${k}">Usar no Início</button>`}${!novos && pend ? `<button class="btn block outline" data-action="cume-escolher">Escolher o próximo (${pend})</button>` : ''}<button class="btn block" data-action="close">Fechar</button></div>`;
+  return `<div class="cjan cganho">${CU.palco(k, { vivo: ANIM_ON && COL.animado(col, k), rotulo: nome })}<small class="kicker acc">${novos ? 'Cume do Premium liberado' : 'Cume novo na coleção'}</small><h2>${nome}</h2><p class="hint">${novos ? `Você fechou ${sem} semanas seguidas com a meta batida. Este cume só existe com movimento.${outros}` : 'Agora ele é seu: dá para usar no Início quando quiser.'}</p>${cumeEmUso() === k ? '' : `<button class="btn primary block" data-action="cume-usar" data-k="${k}">Usar no Início</button>`}${!novos && pend ? `<button class="btn block outline" data-action="cume-escolher">Escolher o próximo (${pend})</button>` : ''}<button class="btn block" data-action="close">Fechar</button></div>`;
+}
+
+
+/* ---------- Pedras do Wod na aba Cumes (05/12/2026; docs/superpowers/specs/2026-12-05-pedras-do-wod-design.md) ----------
+   Regras em js/pedras.js: pontos por dia com Wod concluído (clássico com via vale 2), escolha de 1 entre 3 a cada 10 pontos e
+   as 3 Premium pelas Vias clássicas. Mesmas classes e janelas dos cumes; a grade leva também a marca .cpd (só para distinguir). */
+const pedraVias = () => PE.REGRAS.premium.map(([m, n], i, a) => `${i ? (i === a.length - 1 ? ' ou ' : ', ') : ''}${VI.MARCAS[m]} em ${n}`).join('');
+/** A explicação das pedras, para o "?" (os números vêm da regra). */
+function pedraRegras() {
+  const R = PE.REGRAS; const [b, ...resto] = R.premium;
+  return `As pedras são imagens do Início que só o Wod dá. Cada dia com Wod concluído vale 1 ponto; se um deles foi um clássico feito como manda, o dia vale ${R.classico}. A cada ${R.pontos} pontos, o app mostra ${R.opcoes} pedras e você fica com 1. As ${PE.PREMIUM.length} Premium vêm das Vias clássicas: ${VI.MARCAS[b[0]]} em ${b[1]} clássicos diferentes, ${resto.map(([m, n]) => `${VI.MARCAS[m]} em ${n}`).join(' e ')}. Cada limite dá uma escolha entre as Premium que faltam.`;
+}
+/** Quanto falta para a próxima pedra comum e para o próximo limite das Premium, em poucas palavras. */
+const pedraProxima = (g, pend) => (pend ? 'esperando você escolher' : !g.falta ? `as ${PE.COMUNS.length} comuns já saíram` : g.falta === 1 ? 'falta 1 ponto' : `faltam ${g.falta} pontos`);
+const pedraPremium = (g) => (g.proxPremium ? `${VI.MARCAS[g.proxPremium.marca]} em ${g.proxPremium.tem} de ${g.proxPremium.precisa} clássicos` : `as ${PE.PREMIUM.length} já saíram`);
+/** A parte "Pedras do Wod", abaixo da coleção de cumes: título com o contador, avisos, progresso e a grade. */
+function pedrasSecao() {
+  const { ped, g, pend, pendP } = pedrasNow(); const emUso = cumeEmUso(); const L = PE.lista(ped); const R = PE.REGRAS;
+  const avisos = `${pend ? `<div class="cav esc"><span class="grow"><b>${nVezes(pend, 'pedra para escolher', 'pedras para escolher')}</b><small>O app mostra ${R.opcoes} e você fica com 1.</small></span><button class="btn primary small" data-action="pedra-escolher">Escolher</button></div>` : ''}${pendP ? `<div class="cav esc"><span class="grow"><b>Pedra Premium para escolher</b><small>Das Vias clássicas: você fica com 1 das que faltam.</small></span><button class="btn primary small" data-action="pedra-escolher" data-p="1">Escolher</button></div>` : ''}${ped.novo.map((n) => `<div class="cav nov"><span class="grow"><b>Pedra Premium nova: ${CU.nome(n)}</b><small>Veio das Vias clássicas.</small></span><button class="btn primary small" data-action="pedra-novo" data-k="${n}">Ver</button></div>`).join('')}`;
+  const prox = `<div class="cprox cpd"><div><small>Próxima pedra</small><b>${pedraProxima(g, pend)}</b>${!pend && g.falta ? `<i class="cpv">clássico vale ${R.classico}</i>` : ''}</div><div><small>Premium</small><b>${pedraPremium(g)}</b></div></div>`;
+  const card = (x) => { const nome = CU.nome(x.k); const uso = x.tem && x.k === emUso; const naOferta = !x.tem && pend > 0 && !!ped.oferta?.includes(x.k);
+    const estado = x.tem ? (uso ? 'no seu Início' : 'sua') : x.premium ? 'Vias clássicas' : naOferta ? 'na sua escolha de agora' : 'sai nas escolhas';
+    return `<button class="ccard${uso ? ' uso' : ''}${x.tem ? '' : ' lock'}" data-action="pedra-info" data-k="${x.k}" aria-label="${nome}: ${estado}">${CU.palco(x.k, { mini: true })}${uso ? '<span class="ctag ouro">em uso</span>' : ped.novo.includes(x.k) ? '<span class="ctag ouro">novo</span>' : ''}${x.tem ? '' : `<span class="clock">${CADEADO}</span>`}<span class="cinfo"><b>${nome}</b><small>${estado}</small></span></button>`; };
+  return `<div id="pedras"><div class="row"><h3 class="grow">Pedras do Wod</h3><span class="pill">${L.filter((x) => x.tem).length}/${L.length}</span>${qh('Pedras do Wod', pedraRegras())}</div>${avisos}${prox}<div class="cgrid cpd"><h4>Comuns</h4>${L.filter((x) => !x.premium).map(card).join('')}<h4>Premium</h4>${L.filter((x) => x.premium).map(card).join('')}</div></div>`;
+}
+/** Janela de uma pedra: a foto grande, de quem é, como sai (se a pessoa não tem) e o botão de usar no Início. */
+function pedraPopup(k) {
+  const { ped, pend } = pedrasNow(); const x = PE.lista(ped).find((y) => y.k === k); if (!x) return ''; const nome = CU.nome(k); const uso = x.tem && cumeEmUso() === k;
+  const oferta = pend > 0 && !x.tem && !!ped.oferta?.includes(k); let txt = ''; let bot = '';
+  if (x.tem) { txt = uso ? 'Está no alto do seu Início.' : 'É sua: dá para usar no Início quando quiser.'; if (!uso) bot += `<button class="btn primary block" data-action="pedra-usar" data-k="${k}">Usar no Início</button>`; }
+  else if (x.premium) txt = `Sai pelas Vias clássicas: ${pedraVias()} clássicos.`;
+  else txt = oferta ? 'Está entre as opções da sua escolha de agora.' : `Sai nas escolhas de 1 entre ${PE.REGRAS.opcoes}, a cada ${PE.REGRAS.pontos} pontos de Wod.`;
+  if (oferta) bot += '<button class="btn primary block" data-action="pedra-escolher">Ver as opções</button>';
+  return `<div class="cjan cdet${x.tem ? '' : ' lock'}">${CU.palco(k, { rotulo: nome })}<small class="kicker${x.tem ? ' acc' : ''}">${uso ? 'No seu Início' : x.tem ? 'Na sua coleção' : 'Ainda não é sua'}</small><h2>${nome}</h2><p class="hint">${txt}</p>${bot}<button class="btn block" data-action="close">Fechar</button></div>`;
+}
+/** Janela da escolha de pedra: comum (1 entre as 3 guardadas em st.pedras.oferta) ou, com `premium`, 1 entre as Premium que faltam. */
+function pedraEscolha(premium) {
+  const { ped, pend, pendP } = pedrasNow(); const n = premium ? pendP : pend;
+  const ops = !n ? [] : premium ? PE.PREMIUM.filter((k) => !ped.tem.includes(k)) : ped.oferta || []; if (!ops.length) return '';
+  return `<div class="cjan cesc"><small class="kicker acc">${n > 1 ? `${n} escolhas guardadas` : premium ? 'Pedra Premium' : 'Pedra nova'}</small><h2>Escolha 1 pedra${premium ? ' Premium' : ''}</h2><p class="hint">Ela fica na sua coleção, para usar no Início.${premium ? '' : ' As que você não escolher voltam nas próximas escolhas.'}</p>${ops.map((k) => `<button class="cop" data-action="pedra-op" data-k="${k}" aria-pressed="false">${CU.palco(k, { rotulo: CU.nome(k) })}<b>${CU.nome(k)}</b>${!premium && ped.sobra.includes(k) ? '<small>de novo</small>' : ''}</button>`).join('')}<div class="crow"><button class="btn" data-action="close">Depois</button><button class="btn primary" data-action="${premium ? 'pedra-okp' : 'pedra-ok'}" data-k="" disabled>Escolha uma</button></div></div>`;
+}
+/** Janela de pedra nova na coleção: a que a pessoa acabou de escolher, ou a Premium que entrou (escolhida ou sozinha). */
+function pedraGanho(k) {
+  const { pend, pendP } = pedrasNow(); const nome = CU.nome(k); const premium = PE.PREMIUM.includes(k); const mais = premium ? pendP : pend;
+  return `<div class="cjan cganho">${CU.palco(k, { rotulo: nome })}<small class="kicker acc">${premium ? 'Pedra Premium liberada' : 'Pedra nova na coleção'}</small><h2>${nome}</h2><p class="hint">${premium ? 'Veio das Vias clássicas. ' : ''}Agora ela é sua: dá para usar no Início quando quiser.</p>${cumeEmUso() === k ? '' : `<button class="btn primary block" data-action="pedra-usar" data-k="${k}">Usar no Início</button>`}${mais ? `<button class="btn block outline" data-action="pedra-escolher"${premium ? ' data-p="1"' : ''}>Escolher a próxima (${mais})</button>` : ''}<button class="btn block" data-action="close">Fechar</button></div>`;
 }
 
 /**
@@ -1271,6 +1387,10 @@ function ctabXp(all, first) {
         <div><b class="num-d">${R.setA}</b><small>por 5 min de cardio (até 1 hora), à parte das séries de musculação</small></div>
         <div><b class="num-d">${R.perRecord}</b><small>por exercício com recorde (até ${R.recordCap})</small></div>
         <div><b class="num-d">${R.perWodRecord}</b><small>por recorde do Wod (1 por treino, da 2ª vez em diante)</small></div>
+        <div><b class="num-d">${R.setA}</b><small>por série de Wod: cada ${R.wodReps} repetições valem 1 série</small></div>
+        <div><b class="num-d">${R.wodDone}</b><small>por Wod concluído com o Valendo (1 por dia)</small></div>
+        <div><b class="num-d">${R.wodMeta}</b><small>por clássico dentro da meta oficial</small></div>
+        <div><b class="num-d">${R.viaMarca}</b><small>por marca nova nas Vias clássicas</small></div>
         <div><b class="num-d">${R.metaXP.join('/')}</b><small>meta superada em tempo ou distância (até ${R.metaCap} por treino)</small></div>
         <div><b class="num-d">${R.goalPer}×${goal}</b><small>meta da semana batida</small></div></div>
       <h5 class="xpsrc">De onde veio o seu XP (${xp.toLocaleString('pt-BR')} no total)</h5>
@@ -1287,7 +1407,7 @@ function conquistas(arg = '') {
   const b = badgesNow(st.settings.weekGoal || 4);
   const all = xpAll(); const L = levelOf(all); const tab = ctabOf(arg);
   const tabs = `<div class="seg ctabs" role="tablist" aria-label="Partes da tela">${CTABS.map(([k, t]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-action="ctab" data-k="${k}">${t}</button>`).join('')}</div>`;
-  const body = tab === 'cumes' ? ctabCumes() : tab === 'avatar' ? ctabAvatar(L) : tab === 'badges' ? ctabBadges(b, isCtab(arg) || arg === 'desafios' ? '' : arg, arg === 'badges') : tab === 'xp' ? ctabXp(all, arg === 'desafios') : ctabNiveis(all, L);
+  const body = tab === 'vias' ? VT.abaHtml() : tab === 'cumes' ? ctabCumes() : tab === 'avatar' ? ctabAvatar(L) : tab === 'badges' ? ctabBadges(b, isCtab(arg) || arg === 'desafios' ? '' : arg, arg === 'badges') : tab === 'xp' ? ctabXp(all, arg === 'desafios') : ctabNiveis(all, L);
   return `<div class="phead"><header class="top"><button class="icon" data-action="back" data-fb="#/inicio" aria-label="Voltar">${ic('left')}</button><h1 class="grow small-h">Nível e conquistas</h1></header>
     ${tabs}</div><div class="ctab" data-tab="${tab}">${body}</div>`;
 }
@@ -1304,13 +1424,16 @@ function pickedToday() {
   return st.routines.find((r) => r.id === p.id) || null;
 }
 
-function exPlanRow(it, rec) {
+/** Quantidade da linha do exercício ("3 × 8-12 reps"); no Wod por tempo com reps por rodada, "21-15-9 reps". */
+const qtdTxt = (wod, it, ex) => { const l = wod ? WOD.repsDe(wod, it) : null; return l && l.some((x) => x !== l[0]) ? WOD.itemText(wod, it, ex) : `${it.sets} × ${goalTxt(ex, it.min, it.max)}`; };
+
+function exPlanRow(it, rec, wod = null) {
   const ex = BY_ID[it.ex]; if (!ex) return '';
   const s = suggestFor(it.ex, it.min, it.max);
   const m = ex.primary; const pct = m ? Math.round(rec[m]?.pct ?? 100) : 100;
   const badge = s.up ? '<span class="pill good">subir carga</span>' : s.deload ? '<span class="pill warn">deload</span>' : '';
   return `<a class="plan-row" href="#/ex/${encodeURIComponent(ex.id)}">${thumb(ex)}
-    <span class="exinfo"><b>${esc(ex.nome)}</b><small class="muted">${it.sets} × ${goalTxt(ex, it.min, it.max)}${it.plan ? planText(it.plan) : s.w != null ? ` · alvo ${fmt(s.w)} kg` : ''}</small>
+    <span class="exinfo"><b>${esc(ex.nome)}</b><small class="muted">${qtdTxt(wod, it, ex)}${it.plan ? planText(it.plan) : s.w != null ? ` · alvo ${fmt(s.w)} kg` : ''}</small>
     <span class="row gap">${lastLine(ex)}${badge}</span></span>
     ${m ? `<span class="rpct" title="Recuperação de ${MUSCLES[m]}"><small>${MUSCLES[m]}</small><b style="color:${recColor(pct)}">${pct}%</b></span>` : ''}</a>`;
 }
@@ -1372,7 +1495,7 @@ function treino() {
     return `${head}
       <div class="empty">Nenhuma rotina ainda.</div>
       <a class="btn primary block" href="#/rotinas">Criar rotina</a>
-      ${livreBtn()}`;
+      <div class="tfrow">${livreBtn('', true)}${SOT.botaoHtml()}</div>`; // sem rotina também tem o Wod do dia (André, 05/12/2026)
   }
   ensureChallenges(); // o card dos desafios saiu daqui (22/11/2026), mas os desafios da semana continuam nascendo ao abrir o Treino, como antes
   const { picked, r, kicker } = todayChoice(plan);
@@ -1391,11 +1514,12 @@ function treino() {
       return `<section class="card today done"><div class="trow"><span class="kicker acc">${feitos.length > 1 ? `${i + 1}º treino de hoje feito` : 'Treino de hoje feito'}</span>${i ? '' : `<button class="pick" data-action="treino-pick">${ic('swap')}Trocar</button>`}</div>
         <div class="donebig"><span class="okbig">${ic('check')}</span><div><h2 class="big"><a class="tlink" href="#/sessao/${s.id}">${esc(s.name)}</a></h2><small class="muted">${s.entries.length} exercícios · ${SR.fmtSets(SR.sessionWorkCount(s))} séries · ${mmss(s.durationSec || 0)}</small></div></div>
         <div class="sesstags"><span class="xptag">+${f.xp} XP</span>${nrec ? `<span class="rectag">★ ${nrec} recorde${nrec > 1 ? 's' : ''}</span>` : ''}</div>${modBtn(s)}</section>`; };
+    const edS = !doneS.wod && podeEditar(doneS.routineId); // treino de Wod (com ou sem rotina, como o Wod do dia feito na hora) nunca tem o Editar
     return `${head}
       ${feitos.map((s, i) => doneCard(s, s === doneS ? F : sessFacts(s), i)).join('')}
       ${sessCards(doneS, F)}${nextLine}
-      ${livreBtn()}
-      ${editBtn(doneS.routineId, doneS.id)}<button class="startbar${podeEditar(doneS.routineId) ? ' ed' : ''}" data-action="repeat-session" data-id="${doneS.id}">${ic('play')}Repetir treino</button>`;
+      <div class="tfrow">${livreBtn('', true)}${SOT.botaoHtml()}</div>
+      ${edS ? editBtn(doneS.routineId, doneS.id) : ''}<button class="startbar${edS ? ' ed' : ''}" data-action="repeat-session" data-id="${doneS.id}">${ic('play')}Repetir treino</button>`;
   }
   let card;
   if (!r) {
@@ -1406,18 +1530,21 @@ function treino() {
   } else {
     const meta = routineMeta(r); const all = !!ui.tAll; const items = r.items.filter((i) => BY_ID[i.ex]);
     const shown = all ? items : items.slice(0, 3);
-    card = `<section class="card today" data-map="${r.id}"${rkAttr(r)}><div class="trow"><span class="kicker acc">${esc(kicker)}</span><button class="pick" data-action="treino-pick">${ic('swap')}Trocar</button></div>
+    // cerca de quanto XP o treino de hoje vale feito por completo: o mesmo treino que o Iniciar começa, com o Wod dele e a meta da semana (js/xpaprox.js);
+    // editado antes de iniciar, o Iniciar começa a versão editada (o mesmo teste do 'start-routine')
+    const l = livreOk(); const en = !r.wod && l?.ed && l.routineId === r.id && livreN() ? entradasLivre() : entradasRotina(r); const xp = en.length ? XA.xpAprox(en, r.wod ? WOD.activeWod(r) : null, st.sessions, { goal: goalFn(), now: Date.now() }) : 0;
+    card = `<section class="card today" data-map="${r.id}"${rkAttr(r)}><div class="trow"><span class="kicker acc">${esc(kicker)}</span>${xp > 0 ? `<span class="xptag xpaprox">cerca de ${XA.cerca(xp)} XP</span>` : ''}<button class="pick" data-action="treino-pick">${ic('swap')}Trocar</button></div>
       <div class="tmain"><div class="tleft"><h2 class="big"><a class="tlink" href="#/mapa/${r.id}">${esc(r.name)}</a></h2>${statsHtml(meta)}
         <div class="mchips">${topMuscles(meta.w).map((m) => `<span class="mchip">${MUSCLES[m]}</span>`).join('')}</div></div>
         ${itemsThumb(items, 'tb')}</div>
-      ${shown.map((it) => exPlanRow(it, rec)).join('')}
+      ${shown.map((it) => exPlanRow(it, rec, r.wod)).join('')}
       ${items.length > 3 ? `<button class="more" data-action="t-all" aria-expanded="${all}">${all ? 'Mostrar menos' : `+ ${items.length - 3} exercícios`}${ic('down', all ? 'flip' : '')}</button>` : ''}</section>`;
   }
   // 22/11/2026: os Desafios da semana saíram daqui (ficam no Início) e, com a lista de exercícios recolhida, tudo cabe numa página
   return `${head}<div class="tfit${ui.tAll ? '' : ' fitpage'}">
     ${coachHtml(rec, r)}
     ${card}${pend}${nextLine}
-    ${livreBtn(' tfree')}</div>
+    <div class="tfrow">${livreBtn(' tfree', true)}${SOT.botaoHtml()}</div></div>
     ${r ? `${editBtn(r.id)}<button class="startbar${podeEditar(r.id) ? ' ed' : ''}" data-action="start-routine" data-id="${r.id}">${ic('play')}Iniciar treino</button>` : ''}`;
 }
 
@@ -1662,7 +1789,7 @@ function entryCard(en, ei) {
   return `<section class="card entry slcard${now ? ' now' : ''}${complete ? ' complete' : ''}" data-ei="${ei}">
     <div class="row top-ex"><a class="ethumb" href="#/ex/${encodeURIComponent(ex.id)}">${animBox(ex)}</a>
       <div class="grow"><a class="exname" href="#/ex/${encodeURIComponent(ex.id)}">${esc(ex.nome)}</a>${gpsAtivo(en) ? ` ${gpsTag()}` : ''}
-      <small class="muted">${ex.primary ? MUSCLES[ex.primary] : ''} · meta ${goalTxt(ex, en.min, en.max)}${planoItem(en) ? ` · <button class="linkbtn pqb" data-action="pq-info" data-ei="${ei}">por quê?</button>` : ''}</small>
+      <small class="muted">${ex.primary ? musculoCurto(ex) : ''} · meta ${goalTxt(ex, en.min, en.max)}${planoItem(en) ? ` · <button class="linkbtn pqb" data-action="pq-info" data-ei="${ei}">por quê?</button>` : ''}</small>
       ${notaAviso(en.ex, ' inl')}</div>
       ${plannedN > 0 ? `<span class="ecount${complete ? ' ok' : ''}" aria-label="${doneTxt} de ${SR.fmtSets(plannedN)} séries feitas">${doneTxt}/${SR.fmtSets(plannedN)}</span>` : ''}
       ${st.active?.wod ? '' : `<button class="icon" data-action="ent-toggle" data-ei="${ei}" aria-expanded="true" aria-label="Recolher exercício" title="Recolher">${ic('down', 'flip')}</button>`}
@@ -1691,7 +1818,7 @@ function doneByMuscle(a) { return CA.cargaPorMusculo(a.entries, BY_ID); }
  */
 function targetsCard(a) {
   const plan = plannedByMuscle(a); const carga = doneByMuscle(a); const inten = CA.intensidades(carga, plan);
-  const colors = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, inten[m] > 0 ? heatColor(inten[m]) : null]));
+  const colors = comRegioes(Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, inten[m] > 0 ? heatColor(inten[m]) : null])), inten, a.entries.map((en) => ({ ex: en.ex, n: CA.cargaFeita(en.sets) })));
   const total = a.entries.reduce((n, en) => n + SR.plannedCount(en.sets), 0); const feitas = a.entries.reduce((n, en) => n + SR.workCount(en.sets), 0);
   const sub = total > 0 ? `${SR.fmtSets(feitas)} de ${SR.fmtSets(total)} séries feitas` : 'Nenhum exercício';
   const ajuda = qh('Músculos direcionados', 'Mapa atualizado em tempo real de acordo com as séries feitas. A cor de cada músculo pondera quantas séries você fez nele (alvo conta 1, auxiliar 0,5, sem aquecimento) e o RPE de cada uma: quanto mais perto de 10, mais vermelho; RPE 5 fica na cor do meio; uma série só, mesmo no RPE 10, não chega ao vermelho cheio. Muitas séries em RPE baixo também esquentam. Série sem RPE conta como RPE 8. A escala é o treino planejado inteiro. Para ver o treino planejado, toque no nome do treino.');
@@ -1704,15 +1831,16 @@ function targetsCard(a) {
 
 /** Tela cheia: corpo inteiro com o mapa de calor dos músculos de um treino. arg = 'ativo' (em andamento) ou id da rotina. */
 function mapa(arg) {
-  let name; let sets;
-  if (arg === 'ativo' && st.active) { name = st.active.name; sets = plannedByMuscle(st.active); }
+  let name; let sets; let itens;
+  if (arg === 'ativo' && st.active) { name = st.active.name; sets = plannedByMuscle(st.active); itens = st.active.entries.map((en) => ({ ex: en.ex, n: SR.workCount(en.sets.filter((x) => !x.warm).map((x) => ({ done: true, side: x.side }))) })); }
   else {
     const r = st.routines.find((x) => x.id === arg);
     if (!r) return '<div class="empty">Treino não encontrado.</div><a class="btn block" href="#/treino">Voltar</a>';
     name = r.name; sets = E.muscleSets([{ entries: r.items.map((it) => ({ ex: it.ex, sets: Array.from({ length: it.sets }, () => ({ done: true })) })) }], BY_ID);
+    itens = r.items.map((it) => ({ ex: it.ex, n: +it.sets || 0 }));
   }
   const max = Math.max(1, ...Object.values(sets));
-  const colors = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, sets[m] > 0 ? heatColor(sets[m] / max) : null]));
+  const colors = comRegioes(Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, sets[m] > 0 ? heatColor(sets[m] / max) : null])), Object.fromEntries(Object.entries(sets).map(([m, v]) => [m, v / max])), itens);
   const rank = Object.entries(sets).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
   return `<header class="top"><button class="icon" data-action="back" data-fb="#/treino" aria-label="Voltar">${ic('left')}</button><h1 class="grow small-h">${esc(name)}</h1></header>
     <section class="card"><h3>Músculos trabalhados neste treino</h3>${bodyView(colors, { rotate: true })}
@@ -1861,7 +1989,7 @@ function routineCard(r, open) {
   const meta = routineMeta(r); const days = routineDays(r.id);
   const items = r.items.filter((i) => BY_ID[i.ex]);
   const body = open ? `<div class="rcb">${items.map((it) => { const ex = BY_ID[it.ex]; const s = suggestFor(it.ex, it.min, it.max);
-    return `<a class="plan-row" href="#/ex/${encodeURIComponent(ex.id)}">${thumb(ex)}<span class="exinfo"><b>${esc(ex.nome)}</b><small class="muted">${r.wod ? WOD.itemText(r.wod, it, ex) : `${it.sets} × ${goalTxt(ex, it.min, it.max)}`}${it.plan ? planText(it.plan) : s.w != null ? ` · alvo ${fmt(s.w)} kg` : ''}</small></span></a>`; }).join('') || '<div class="empty small">Sem exercícios ainda.</div>'}
+    return `<a class="plan-row" href="#/ex/${encodeURIComponent(ex.id)}">${thumb(ex)}<span class="exinfo"><b>${esc(ex.nome)}</b><small class="muted">${r.wod ? WOD.itemText(r.wod, it, ex, !!(r.classico || r.sorteado)) : `${it.sets} × ${goalTxt(ex, it.min, it.max)}`}${it.plan ? planText(it.plan) : s.w != null ? ` · alvo ${fmt(s.w)} kg` : ''}</small></span></a>`; }).join('') || '<div class="empty small">Sem exercícios ainda.</div>'}
     ${r.wod && WOD.boardMini(r, st.sessions) ? `<p class="hint wodmini">${esc(WOD.boardMini(r, st.sessions))}</p>` : ''}
     ${usedDates(r)}
     <div class="acts"><button class="btn acc grow" data-action="start-routine" data-id="${r.id}">${ic('play')}Iniciar</button><a class="btn" href="#/rotina/${r.id}">${ic('edit')}Editar</a><button class="btn" data-action="share-routine" data-id="${r.id}" aria-label="Compartilhar rotina">${ic('share')}</button><button class="btn danger" data-action="r-delete" data-id="${r.id}" aria-label="Excluir rotina">Excluir</button></div>
@@ -1998,7 +2126,11 @@ const livreOk = () => { const l = st.livre; return l && typeof l === 'object' &&
 const rotinaDe = (id) => (id === LIVRE ? livreOk() : st.routines.find((x) => x.id === id));
 /** Exercícios do treino livre montado (0 = nada montado). */
 const livreN = () => (livreOk()?.items || []).filter((i) => BY_ID[i.ex]).length;
-const livreBtn = (cls = '') => { const n = livreN(); return `<button class="btn block ghost${cls}${n ? ' tmont' : ''}" data-action="start-empty">${n ? `${livreOk().ed ? `${esc(livreOk().name)} editado` : 'Treino livre montado'} · ${n} exercício${n === 1 ? '' : 's'}` : 'Treino livre (sem rotina)'}</button>`; };
+// curto: na tela Treino, ao lado do botão Wod do dia (04/12/2026), o vazio diz só "Treino livre"; o montado continua dizendo o que está
+// montado, num <span class="tftxt"> de até duas linhas (styles.css)
+const livreBtn = (cls = '', curto = false) => { const n = livreN();
+  const txt = n ? `${livreOk().ed ? `${esc(livreOk().name)} editado` : 'Treino livre montado'} · ${n} exercício${n === 1 ? '' : 's'}` : '';
+  return `<button class="btn block ghost${cls}${n ? ' tmont' : ''}" data-action="start-empty">${n ? (curto ? `<span class="tftxt">${txt}</span>` : txt) : curto ? 'Treino livre' : 'Treino livre (sem rotina)'}</button>`; };
 
 /*
  * Editar antes de iniciar (01/12/2026, pedido do André: "Na página de treino, tem um botão Iniciar treino, ou repetir treino, tem
@@ -2072,10 +2204,20 @@ function rotina(id) {
         <label>Séries<input class="num" inputmode="numeric" data-f="rsets" data-id="${r.id}" data-i="${i}" value="${it.sets}"></label>
         <label>${ex?.time ? 'Seg mín' : 'Reps mín'}<input class="num" inputmode="numeric" data-f="rmin" data-id="${r.id}" data-i="${i}" value="${it.min}"></label>
         <label>${ex?.time ? 'Seg máx' : 'Reps máx'}<input class="num" inputmode="numeric" data-f="rmax" data-id="${r.id}" data-i="${i}" value="${it.max}"></label></div>${objEditor(r, it, i, ex)}</section>`; }).join('')}</div>
-    <button class="btn block${livre && !r.items.length ? ' primary' : ''}" data-action="r-add" data-id="${r.id}">+ Adicionar exercício</button>
+    ${avisoRotina(r)}<button class="btn block${livre && !r.items.length ? ' primary' : ''}" data-action="r-add" data-id="${r.id}">+ Adicionar exercício</button>
     ${livre ? `<button class="btn block ghost danger" data-action="livre-discard">${ed ? 'Descartar mudanças' : 'Descartar treino livre'}</button><div class="lvpad"></div>
     <button class="startbar" data-action="livre-start" ${r.items.some((i) => BY_ID[i.ex]) ? '' : 'disabled'}>${ic('play')}Iniciar agora</button>`
     : `<button class="btn block ghost danger" data-action="r-delete" data-id="${r.id}">Excluir rotina</button>`}`;
+}
+
+/** Etapa 5 das regiões musculares (05/12/2026): aviso quando um músculo da rotina tem todo o foco numa parte só ("Peito: 8 séries,
+ * todas com foco no peito superior; nenhuma no peito médio nem no peito inferior"), com um botão por parte que falta, que abre o
+ * Adicionar exercício já buscando por ela. Só aviso: a rotina não muda sozinha. */
+function avisoRotina(r) {
+  const av = RG.avisoPartes(r.items.map((it) => ({ ex: it.ex, n: +it.sets || 0 })), BY_ID);
+  if (!av.length) return '';
+  return `<section class="card rparte" role="note"><h3>Partes do músculo</h3>${av.map((a) => `<p class="hint">${esc(RG.textoAviso(a, MUSCLES))}</p>
+    <div class="row gap2">${a.faltam.map((id) => `<button class="btn small outline" data-action="r-add" data-id="${r.id}" data-q="${esc(RG.REGIONS[id].nome)}">+ ${esc(RG.REGIONS[id].nome)}</button>`).join('')}</div>`).join('')}</section>`;
 }
 
 /** Exercício de tempo na rotina: objetivo (aguentar, distância, velocidade) e meta de km (pedido de 14/11/2026). */
@@ -2094,14 +2236,21 @@ function biblioteca() {
   return `${rotinasHead('ex')}
     <div class="sbox"><input id="q" class="search" type="search" placeholder="Nome, músculo, cardio, halter…" value="${esc(lib.q)}" autocomplete="off" aria-label="Buscar exercício"></div>
     <div class="chips">${[['', 'Todos'], ...Object.entries(MUSCLES)].map(([k, v]) =>
-    `<button class="chip ${k === '' ? (!lib.muscle && !lib.not.length ? 'on' : '') : lib.muscle === k ? 'on' : lib.not.includes(k) ? 'exc' : ''}" data-action="chip" data-m="${k}" aria-pressed="${k !== '' && lib.not.includes(k) ? 'mixed' : (k === '' ? !lib.muscle && !lib.not.length : lib.muscle === k)}"${k && lib.not.includes(k) ? ` aria-label="${v} (excluído; toque para desligar)"` : ''}>${v}</button>`).join('')}</div>
+    `<button class="chip ${k === '' ? (!lib.muscle && !lib.not.length ? 'on' : '') : lib.muscle === k ? 'on' : lib.not.includes(k) ? 'exc' : ''}" data-action="chip" data-m="${k}" aria-pressed="${k !== '' && lib.not.includes(k) ? 'mixed' : (k === '' ? !lib.muscle && !lib.not.length : lib.muscle === k)}"${k && lib.not.includes(k) ? ` aria-label="${v} (excluído; toque para desligar)"` : ''}>${v}</button>`).join('')}</div>${regChips()}
     <div class="row gap2">${cats}
-      <button class="chip ${lib.fav ? 'on' : ''}" data-action="favfilter">★ Favoritos</button></div>
+      <button class="chip ${lib.fav ? 'on' : ''}" data-action="favfilter">★ Favoritos</button>
+      <button class="chip ${lib.notas ? 'on' : ''}" data-action="notesfilter" aria-pressed="${lib.notas}">${ic('note')} Com notas</button></div>
     <label class="toggle"><input type="checkbox" id="mine" ${lib.mine ? 'checked' : ''}> Só meu equipamento</label>
     <details class="card" id="libbody" data-heat="${heatKeys()}" ${lib.bodyOpen ? 'open' : ''}><summary>Filtrar pelo corpo</summary>${bodyView(libColors(), { selected: lib.muscle, rotate: true, over: libPills() })}
       ${gradbar()}<div class="row gradlbl"><small>Não treinado</small><small>Pouco</small><small>Muito</small></div>
       <p class="hint">Mapa de calor das suas séries no período: Semana = esta semana (desde segunda), Mês = este mês (desde o dia 1), Tudo = todo o histórico. Toque num músculo para ver os exercícios dele${lib.muscle ? ' (o escolhido fica na cor de destaque)' : ''}.</p></details>
     <div id="list">${exList(lib, 'open-ex', lib.limit)}</div>`;
+}
+
+/** Segunda fileira da aba Exercícios (05/12/2026): as partes do músculo escolhido (Superior, Médio, Inferior); toque liga, outro toque desliga. */
+function regChips() {
+  const ids = RG.REGIONS_OF[lib.muscle]; if (!ids) return '';
+  return `<div class="chips rchips" role="group" aria-label="Parte do músculo: ${MUSCLES[lib.muscle]}">${ids.map((id) => `<button class="chip${lib.reg === id ? ' on' : ''}" data-action="rchip" data-r="${id}" aria-pressed="${lib.reg === id}" aria-label="${RG.REGIONS[id].nome}">${RG.REGIONS[id].curto}</button>`).join('')}</div>`;
 }
 
 /** Opções do filtro de categoria (22/11/2026): a mesma folha dos outros seletores do app, com a contagem de cada uma. */
@@ -2118,14 +2267,16 @@ const libHeat = () => (LIB_HEAT[lib.heat] ? lib.heat : 'week');
 /** Cores do filtro: séries de cada músculo no período, na rampa do acabamento; o músculo escolhido fica no destaque. */
 function libColors() {
   const [from, to] = periodRange(libHeat(), Date.now());
-  const sets = E.muscleSets(st.sessions.filter((s) => s.date >= from && s.date < to), BY_ID);
+  const per = st.sessions.filter((s) => s.date >= from && s.date < to);
+  const sets = E.muscleSets(per, BY_ID);
   const max = Math.max(1, ...Object.values(sets));
-  const out = Object.fromEntries(Object.keys(MUSCLES).filter((m) => sets[m] > 0).map((m) => [m, heatColor(sets[m] / max)]));
-  if (lib.muscle) out[lib.muscle] = TH.accent;
+  const out = comRegioes(Object.fromEntries(Object.keys(MUSCLES).filter((m) => sets[m] > 0).map((m) => [m, heatColor(sets[m] / max)])), Object.fromEntries(Object.entries(sets).map(([m, v]) => [m, v / max])), itensSeries(per));
+  if (lib.muscle) { out[lib.muscle] = TH.accent; for (const r of RG.REGIONS_OF[lib.muscle] || []) delete out[r]; } // o escolhido, inteiro no destaque
+  if (lib.reg && RG.REGIONS[lib.reg]?.g === lib.muscle) out[lib.reg] = TH.accent; // com a parte escolhida, só ela no destaque (as outras do músculo ficam apagadas)
   return out;
 }
 /** Músculos com séries no período (para testes e leitores de tela: atributo data-heat do filtro). */
-const heatKeys = () => { const c = libColors(); if (lib.muscle) delete c[lib.muscle]; return Object.keys(c).sort().join(','); };
+const heatKeys = () => { const c = libColors(); if (lib.muscle) delete c[lib.muscle]; return Object.keys(c).filter((m) => MUSCLES[m]).sort().join(','); };
 const libPills = () => `<div class="heatpills" role="group" aria-label="Período do mapa de calor">${Object.entries(LIB_HEAT).map(([k, [t]]) =>
   `<button class="hpill${libHeat() === k ? ' on' : ''}" data-action="lib-heat" data-k="${k}" aria-pressed="${libHeat() === k}">${t}</button>`).join('')}</div>`;
 
@@ -2134,12 +2285,12 @@ function altCards(ex) {
   const mine = words(ex.en);
   const cur = LEVEL_N[ex.level] || 3;
   return EXERCISES.filter((e) => e.id !== ex.id && e.primary === ex.primary && ['strength', 'powerlifting'].includes(e.cat))
-    .map((e) => ({ e, score: [...words(e.en)].filter((w) => mine.has(w)).length + (e.equip.join() !== ex.equip.join() ? 0.5 : 0) }))
+    .map((e) => ({ e, score: [...words(e.en)].filter((w) => mine.has(w)).length + (e.equip.join() !== ex.equip.join() ? 0.5 : 0) + RG.mesmaParte(ex, e) * 4 })) // mesma parte do músculo primeiro (etapa 5 das regiões)
     .sort((a, b) => b.score - a.score).slice(0, 8)
     .map(({ e }) => {
       const n = LEVEL_N[e.level] || 3;
       const t = n < cur ? tag('Mais fácil', 'good') : n > cur ? tag('Mais difícil', 'warn') : tag(e.equip[0] ? EQUIP[e.equip[0]] : 'Livre', 'info');
-      return `<a class="alt" href="#/ex/${encodeURIComponent(e.id)}"><b>${esc(e.nome)}</b><small class="muted">${MUSCLES[e.primary]}</small>
+      return `<a class="alt" href="#/ex/${encodeURIComponent(e.id)}"><b>${esc(e.nome)}</b><small class="muted">${musculoCurto(e)}</small>
         <span class="ethumb big">${e.imgs ? `<img loading="lazy" src="${img(e, 0)}" alt="">` : ph(e)}</span>${t}</a>`;
     }).join('');
 }
@@ -2269,8 +2420,7 @@ function sessHeat(s) {
   const sets = E.muscleSets([s], BY_ID); const max = Math.max(1, ...Object.values(sets));
   const rank = Object.entries(sets).filter(([, v]) => v > 0).sort((x, y) => y[1] - x[1]);
   if (!rank.length) return null;
-  const inten = sessCalor(s).inten; // 27/11/2026: a cor segue as regras do Músculos direcionados (séries x RPE); a lista abaixo continua em séries
-  const colors = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, inten[m] > 0 ? heatColor(inten[m]) : null]));
+  const colors = sessCalor(s).colors; // 27/11/2026: a cor segue as regras do Músculos direcionados (séries x RPE); a lista abaixo continua em séries
   // duas partes (24/11/2026): o corpo fica na primeira vista, com o card do topo; a lista de séries por músculo vem logo abaixo
   return { corpo: `<section class="card sheat"><h3>Músculos trabalhados</h3>${bodyView(colors, { rotate: true })}
     ${gradbar()}<div class="row gradlbl"><small>Não treinado</small><small>Baixo</small><small>Alto</small></div></section>`,
@@ -2306,9 +2456,8 @@ function ex(id) {
   const wp = E.workingPercents(e);
   const fav = !!st.fav[id];
   const targetSide = e.primary ? (['costas', 'trapezio', 'lombar', 'triceps', 'gluteos', 'posterior'].includes(e.primary) ? 'back' : 'front') : 'front';
-  const pctRows = wp.map((r) => `<div class="wm"><div class="row"><span>${MUSCLES[r.m]}</span>${r.target ? tag('Alvo', 'info') : ''}<b class="grow right">${r.pct}%</b></div>
-      <div class="bar2"><i style="width:${r.pct}%" class="${r.target ? '' : 'sec'}"></i></div></div>`).join('');
-  const exColors = Object.fromEntries(wp.map((r) => [r.m, r.target ? SK.hot : SK.hot2]));
+  const pctRows = musculoRows(e, wp);
+  const exColors = exCores(e, wp);
   const chips = [tag(`Nível: ${LEVELS[e.level] || '-'}`), e.mechanic ? tag(MECHANIC[e.mechanic]) : '', e.force ? tag(FORCE[e.force]) : '', tag(CATEGORIES[e.cat] || e.cat)].join('');
   return `<header class="top"><button class="icon" data-action="back" data-fb="#/biblioteca" aria-label="Voltar">${ic('left')}</button><h1 class="grow small-h">${esc(e.nome)}</h1>
       <button class="icon star ${fav ? 'on' : ''}" data-action="fav" data-id="${esc(id)}" aria-label="Favoritar">★</button></header>
@@ -2317,7 +2466,7 @@ function ex(id) {
     <div class="chips tight">${chips}</div>
     <p class="hint">Nome original: ${esc(e.en)}</p>
     <section class="card"><h3>Músculos trabalhados</h3><div class="wgrid">
-      <div class="wfig">${bodyView(exColors, { side: targetSide })}</div><div class="wlist">${pctRows || '<small class="muted">Sem dados de músculo.</small>'}
+      <div class="wfig">${bodyView(exColors, { side: targetSide })}</div><div class="wlist">${pctRows || '<small class="muted">Sem dados de músculo.</small>'}${porqueHtml(e)}
       <p class="hint">Distribuição estimada: 60% para o alvo e 40% para os auxiliares.</p></div></div></section>
     <section class="card"><h3>Equipamento</h3><div class="chips tight">${e.equip.length ? e.equip.map((q) => tag(EQUIP[q], 'info')).join('') : '<small class="muted">Nenhum</small>'}</div></section>
     <section class="card"><h3>Alternativas e variações</h3><div class="hscroll">${altCards(e) || '<small class="muted">Sem alternativas.</small>'}</div></section>
@@ -2420,7 +2569,7 @@ function resumo(arg = '') {
   const inRange = st.sessions.filter((s) => s.date >= a && s.date < b).sort((x, y) => y.date - x.date);
   const sets = E.muscleSets(inRange, BY_ID);
   const maxSets = Math.max(1, ...Object.values(sets));
-  const heatColors = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, sets[m] > 0 ? heatColor(sets[m] / maxSets) : null]));
+  const heatColors = comRegioes(Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, sets[m] > 0 ? heatColor(sets[m] / maxSets) : null])), Object.fromEntries(Object.entries(sets).map(([m, v]) => [m, v / maxSets])), itensSeries(inRange));
   const kg = inRange.reduce((acc, s) => acc + sessionVolume(s), 0);
   let work = 0; let comp = 0; let iso = 0;
   for (const s of inRange) for (const en of s.entries) {
@@ -2978,7 +3127,7 @@ function pausaTreino(a, pausar, now = Date.now()) {
 }
 
 function startWorkout(name, routineId, entries, extra = {}) {
-  if (st.active && !confirm('Já existe um treino em andamento. Descartá-lo e começar outro?')) return;
+  if (st.active) { trocarDeTreino(() => startWorkout(name, routineId, entries, extra)); return; } // rede de segurança: os toques que começam treino perguntam antes (INICIA)
   // planned: séries de trabalho do plano ao começar (base da nota do treino; exercício acrescentado depois não aumenta)
   const planned = entries.reduce((n, e) => n + SR.plannedCount(e.sets), 0); // o par D+E conta 1
   st.active = { id: S.uid(), name, routineId, start: Date.now(), paused: false, pausedMs: 0, entries, planned, ...extra };
@@ -2990,12 +3139,12 @@ function startWorkout(name, routineId, entries, extra = {}) {
 function finish() {
   const a = st.active;
   if (!a.entries.some((e) => e.sets.some((x) => x.done))) {
-    if (confirm('Nenhuma série concluída. Descartar este treino?')) { st.active = null; S.save(); render(); }
+    askApp('Descartar o treino?', 'Nenhuma série foi concluída.').then((ok) => { if (ok && st.active === a) { RT.remove(a.id); st.active = null; S.save(); render(); } });
     return;
   }
   if (WOD.skipsFinishCheck(a)) { // AMRAP: a rodada incompleta é normal, então não pergunta por séries faltando
     if (WOD.completedRounds(a) > 0) return finishOk('A rodada que ficou pela metade é normal no AMRAP e não conta.');
-    if (confirm('Nenhuma rodada completa: o AMRAP não conta XP nem entra no histórico. Descartar este treino?')) { st.active = null; S.save(); render(); }
+    askApp('Descartar o treino?', 'Nenhuma rodada completa: o AMRAP não conta XP nem entra no histórico.').then((ok) => { if (ok && st.active === a) { RT.remove(a.id); st.active = null; S.save(); render(); } });
     return;
   }
   const pend = a.entries.map((e) => ({ ex: BY_ID[e.ex], n: e.sets.filter((x) => !x.done && !x.warm && !x.skip).length })).filter((x) => x.n > 0);
@@ -3050,6 +3199,7 @@ function modDoTreino(s) {
 const modBtn = (s) => (modDoTreino(s) ? `<button class="btn outline block modsave" data-action="mod-save" data-id="${s.id}">${ic('plus')}Salvar como rotina</button>` : '');
 let finVolta = null; // { id, hash }: a janela de uma conquista foi aberta de dentro do card de conclusão do treino `id`; ao fechar, o card volta
 let cumeFim = null; // { id, novo }: treino que acabou de terminar com cume por escolher (`novo`: a escolha veio deste treino). Não é guardado.
+let pedFim = null; // { id, comum, premium }: o Wod que acabou de terminar deu escolha de pedra comum ou Premium (05/12/2026). Não é guardado.
 /** Compara o treino feito com a rotina de origem e propõe a rotina atualizada (ordem, trocas, adições, remoções). */
 function routineDiff(a) {
   const r = st.routines.find((x) => x.id === a.routineId); if (!r) return null;
@@ -3075,7 +3225,8 @@ let fin3d = null; // { colors, pulse } enquanto o "Treino concluído" está aber
 function sessCalor(sess) {
   const w = E.muscleSets([sess], BY_ID);
   const inten = CA.intensidadesDoTreino(sess.entries, BY_ID, sess.fin?.plan || plannedByMuscle(sess));
-  return { w, inten, colors: Object.fromEntries(Object.entries(inten).map(([m, v]) => [m, heatColor(v)])) };
+  const itens = itensFeitos(sess.entries);
+  return { w, inten, itens, colors: comRegioes(Object.fromEntries(Object.entries(inten).map(([m, v]) => [m, heatColor(v)])), inten, itens) };
 }
 function pulseHtml(sess, live = true) {
   const pm = P.pulseMuscles(sess, BY_ID);
@@ -3114,23 +3265,23 @@ function showBurst(html, ms, mini = false) {
   clearTimeout(burstT); burstT = setTimeout(hideBurst, ms);
 }
 /** O treino passou de G.XP_RULES.capB séries: avisa que daí em diante cada série rende menos, em vez de o XP cair sem explicação. */
-const capNote = (entries) => (SR.treinoCount({ entries }) > G.XP_RULES.capB ? `<small class="btot capnote">Acima de ${G.XP_RULES.capB} séries no treino, cada série vale ${G.XP_RULES.setC} XP</small>` : '');
+const capNote = (entries) => (SR.treinoCount({ entries, ...(st.active?.wod?.xp === 2 ? { wod: { xp: 2 } } : {}) }) > G.XP_RULES.capB ? `<small class="btot capnote">Acima de ${G.XP_RULES.capB} séries no treino, cada série vale ${G.XP_RULES.setC} XP</small>` : '');
 function exerciseBurst(en, si) {
   const ex = BY_ID[en.ex]; const entries = st.active.entries;
   const nWork = en.sets.filter((s) => !s.warm && !s.skip).length;
   if (en.cel) {
     if (nWork <= en.cel) return;
     en.cel = nWork; S.save(); // já comemorou neste treino: desmarcar e marcar de novo não repete; série extra mostra só o XP
-    const { gain } = G.liveXP(entries, en, si);
+    const { gain } = G.liveXP(entries, en, si, st.active?.wod);
     if (gain > 0) showBurst(`<div class="bchip"><b class="num-d">+${gain} XP</b> série extra</div>`, 2500, true);
     return;
   }
   const w = BT.muscleWeights([{ ex: en.ex, sets: 1 }], BY_ID); const k = BT.intensities(w);
   if (!ex || !Object.keys(k).length) return;
   en.cel = nWork; S.save();
-  const { total, gain } = G.liveXP(entries, en);
+  const { total, gain } = G.liveXP(entries, en, null, st.active?.wod);
   const rec = en.sets.some((s) => s.done && !s.warm && s.pr);
-  const colors = Object.fromEntries(Object.entries(k).map(([m, v]) => [m, heatColor(v)]));
+  const colors = comRegioes(Object.fromEntries(Object.entries(k).map(([m, v]) => [m, heatColor(v)])), k, [{ ex: en.ex, n: 1 }]);
   const names = Object.entries(k).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m]) => MUSCLES[m]).join(' · ');
   showBurst(`${skThumb(BT.pickView(w), colors, { cls: 'pulse' })}
     <div class="bcap"><em>EXERCÍCIO CONCLUÍDO</em><b>${esc(ex.nome)}</b><small>${esc(names)}</small></div>
@@ -3152,7 +3303,8 @@ function doFinish() {
   const wkCh = ensureChallenges(); // os desafios da semana já existem antes de contar este treino
   const before = xpAll(); const had = G.earnedIds(badgesNow(goal));
   const sess = { id: a.id, date: Date.now(), name: a.name, routineId: a.routineId, durationSec: E.elapsedSec(a), entries, ...(RT.has(a.id) ? { gps: true } : {}), ...(a.planned > 0 ? { planned: a.planned } : {}), ...(a.wod ? { wod: { rounds: a.wod.rounds, rest: a.wod.rest, ...WOD.sessionData(a) } } : {}) };
-  const tBefore = treinosNow(); const k0 = skinNow(); const cume0 = colecaoNow().pend;
+  if (sess.wod?.xp === 2) Object.assign(sess.wod, WOD.carimbos(sess, st.sessions, st.body?.profile?.sex)); // carimbos de meta e via, uma vez só, antes do XP e das badges (st.sessions ainda sem este treino)
+  const tBefore = treinosNow(); const k0 = skinNow(); const cume0 = colecaoNow().pend; const ped0 = pedrasNow();
   st.sessions.push(sess); st.active = null; rest = null; N.cancelRest(); S.save();
   usoTreinou(); // a planilha do André marca que, nesta abertura, um treino foi finalizado (sem dado nenhum do treino)
   const unlocked = LOCKS_ON ? DB.newlyOpen(tBefore, treinosNow()) : [];
@@ -3173,14 +3325,19 @@ function doFinish() {
   const recs = bd.parts.find((x) => x.id === 'records')?.xp / G.XP_RULES.perRecord || 0;
   const fresh = badgesNow(goal).filter((b) => b.got && !had.has(b.id));
   const wk = G.weekProgress(st.sessions, goal);
+  const via = VI.marcas(st.sessions).novas.get(sess); // marca nova nas Vias clássicas (só um clássico por treino)
   // resumo guardado no treino: o card de conclusão pode ser aberto de novo (resumo do treino, depois de compartilhar)
   sess.fin = { gain, lines, L0: { level: L0.level, pct: L0.pct }, L1: { level: L1.level, title: L1.title, pct: L1.pct, need: needText(L1) },
     prize, skin: skinUp, unlocked: unlocked.map((u) => ({ nome: u.nome, desc: u.desc })), recs,
-    fresh: fresh.map((b) => ({ id: b.id, nome: b.nome, desc: b.desc })), wk: { done: wk.done, goal }, plan: planAntes };
+    fresh: fresh.map((b) => ({ id: b.id, nome: b.nome, desc: b.desc })), wk: { done: wk.done, goal }, plan: planAntes,
+    ...(via ? { via: { id: via.id, nome: CLS.acha(via.id)?.nome || via.id, marcas: via.marcas } } : {}) };
   // guarda como o treino ficou em relação à rotina: depois de fechar o card, o treino feito ainda pode virar rotina (Treino e resumo)
   if (pendingRoutine) sess.mod = { id: pendingRoutine.id, text: pendingRoutine.text, items: pendingRoutine.items.map(({ pq, ...i }) => structuredClone(i)) };
   pendingRoutineSess = pendingRoutine ? sess.id : null; S.save();
   const cume1 = colecaoNow().pend; cumeFim = cume1 > 0 ? { id: sess.id, novo: cume1 > cume0 } : null; // aviso no card de conclusão (André, 25/11/2026)
+  { const p1 = pedrasNow(); const novas = p1.ped.novo.filter((k) => !ped0.ped.novo.includes(k)); // Premium que entraram sozinhas com este treino
+    const comum = p1.pend > ped0.pend; const premium = p1.pendP > ped0.pendP || novas.length > 0;
+    pedFim = comum || premium ? { id: sess.id, comum, premium } : null; } // aviso de pedra no card de conclusão (05/12/2026)
   location.hash = '#/treino'; render(); skinWatch();
   const medals = impactItems(sess.fin);
   if (!medals.length) { navigator.vibrate?.([60, 40, 60]); openFinCard(sess.id, true); return; }
@@ -3210,6 +3367,11 @@ function impactItems(f) {
   const out = []; const sk = finSkin(f);
   if (sk) out.push({ art: BA.skinSvg(sk, { size: 240 }), kicker: 'Acabamento liberado', nome: esc(sk.nome), desc: `${cap(semTxt(sk.weeks))} seguidas de treino. Ele é seu: use no avatar quando quiser, pelo resumo do treino ou em Nível e conquistas.` });
   if (f.L1.level > f.L0.level) out.push({ art: BA.levelSvg(f.L1.level, { size: 240 }), kicker: 'Nível novo', nome: esc(f.L1.title), share: { nivel: true }, desc: prizeText(f.prize) ? `Nível ${f.L1.level}. Liberou ${esc(prizeText(f.prize))}.` : `Você subiu do nível ${f.L0.level} para o ${f.L1.level}.` });
+  if (f.via?.marcas?.length) { // uma medalha por treino, na maior marca nova; as outras vão no texto (04/12/2026)
+    const n = f.via.marcas.length; const max = Math.max(...f.via.marcas);
+    out.push({ art: BA.viaSvg(max, { size: 240 }), kicker: 'Via clássica', nome: esc(`${f.via.nome} · ${VI.MARCAS[max]}`),
+      desc: n > 1 ? `${VI.marcasTxt(f.via.marcas)} de uma vez: +${G.XP_RULES.viaMarca * n} XP.` : `Marca nova: +${G.XP_RULES.viaMarca} XP.` });
+  }
   const novas = (f.fresh || []).map((x) => BD.CATALOG.find((b) => b.id === x.id)).filter(Boolean).sort((a, b) => b.tier - a.tier);
   for (const b of novas) out.push({ art: BA.badgeSvg(b, { size: 240 }), kicker: `Nova badge · ${b.tierNome}`, nome: esc(b.nome), share: { badge: b.id }, desc: esc(cap(b.desc)) });
   const MAX = 3; const resto = out.length - MAX; const fila = out.slice(0, MAX);
@@ -3217,12 +3379,28 @@ function impactItems(f) {
   return fila;
 }
 
+/**
+ * Aviso de pedra no card de conclusão (05/12/2026, spec das Pedras do Wod §3), como o do cume: a miniatura da 1ª opção e o botão
+ * Escolher (`pedra-tour`). Só enquanto a escolha está em aberto; a comum vem primeiro, a Premium fica para a aba Cumes. Premium que
+ * entrou sozinha (os limites cobriram todas as que faltavam): o botão abre a janela dela.
+ */
+function pedraFimHtml(pf) {
+  const { ped, pend, pendP } = pedrasNow(); let k; let t; let sm; let dt = '';
+  if (pf.comum && pend > 0) { k = ped.oferta?.[0]; t = 'Você ganhou uma escolha de pedra'; sm = `O app mostra ${PE.REGRAS.opcoes} pedras e você fica com 1.`; }
+  else if (pf.premium && pendP > 0) { k = PE.PREMIUM.find((x) => !ped.tem.includes(x)); t = 'Pedra Premium liberada'; sm = 'Escolha entre as Premium que faltam.'; dt = ' data-p="1"'; }
+  else if (pf.premium && ped.novo.length) { k = ped.novo[0]; t = 'Pedra Premium liberada'; sm = 'Veio das Vias clássicas.'; dt = ` data-k="${k}"`; }
+  else return '';
+  return `<div class="fmup fmcume fmped">${k ? `<span class="fmcf">${CU.palco(k, { mini: true })}</span>` : ''}<span class="grow"><b class="up">${t}</b>
+      <small>${sm}</small></span><button class="btn primary small" data-action="pedra-tour"${dt}>${dt.includes("data-k") ? "Ver" : "Escolher"}</button></div>`;
+}
 /** Tela de "Treino concluído", montada do resumo guardado no treino (sess.fin). `live`: agora mesmo (o corpo pulsa). */
 function finCardHtml(sess, live) {
   const f = sess.fin; const up = f.L1.level > f.L0.level;
   const sets = SR.sessionWorkCount(sess);
   const nb = (f.fresh || []).length; const falta = Math.max(0, f.wk.goal - f.wk.done); const wkOk = falta === 0;
+  const vmax = f.via?.marcas?.length ? Math.max(...f.via.marcas) : 0; // marca nova nas Vias clássicas (a maior)
   const cf = cumeFim?.id === sess.id && colecaoNow().pend > 0 ? cumeFim : null; const cfk = cf ? colecaoNow().col.oferta?.[0] : null;
+  const pf = pedFim?.id === sess.id ? pedraFimHtml(pedFim) : '';
   const tiles = [[mmss(sess.durationSec), 'duração'], [SR.fmtSets(sets), 'séries'], [kfmt(sessionVolume(sess)), 'kg de volume'],
     ...(f.recs ? [[String(f.recs), f.recs > 1 ? 'recordes' : 'recorde', 'gold']] : [])];
   // ASCENT 1.0: tela cheia, na ordem do briefing (confirmação, XP e nível, números reais, conquistas, de onde veio o XP, ações fixas)
@@ -3233,7 +3411,7 @@ function finCardHtml(sess, live) {
       <div class="fmlvl"><b>Nível ${f.L1.level} · ${f.L1.title}</b><small class="muted">${up ? `Subiu do nível ${f.L0.level}` : `Para o ${f.L1.level + 1}, ${f.L1.need}`}</small></div>
       <div class="xpbar big" style="--from:${up ? 0 : Math.round(f.L0.pct * 100)}%;--to:${Math.round(f.L1.pct * 100)}%"><i></i></div></div>
     ${cf ? `<div class="fmup fmcume">${cfk ? `<span class="fmcf">${CU.palco(cfk, { mini: true })}</span>` : ''}<span class="grow"><b class="up">${cf.novo ? 'Você ganhou uma escolha de cume' : 'Um cume espera a sua escolha'}</b>
-      <small>O app mostra ${COL.REGRAS.opcoes} cumes e você fica com 1.</small></span><button class="btn primary small" data-action="cume-tour">Escolher</button></div>` : ''}
+      <small>O app mostra ${COL.REGRAS.opcoes} cumes e você fica com 1.</small></span><button class="btn primary small" data-action="cume-tour">Escolher</button></div>` : ''}${pf}
     ${up ? `<div class="fmup"><span class="bi">${BA.levelSvg(f.L1.level, { size: 56 })}</span><span class="grow"><b class="up">Nível ${f.L1.level}: ${f.L1.title}</b>
       <small>${prizeText(f.prize) ? `Liberou ${esc(prizeText(f.prize))}.` : 'Você subiu de nível.'}</small>
       <span class="row gap2">${f.prize?.aura ? `<button class="linkbtn inl" data-action="go-badge" data-id="avatar">Ver no corpo${ic('right')}</button>` : ''}<button class="linkbtn inl" data-action="share-level">${ic('share')}Compartilhar</button></span></span></div>` : ''}
@@ -3243,6 +3421,7 @@ function finCardHtml(sess, live) {
     ${(f.unlocked || []).map((u) => `<p class="sug good unl">${lockIco}<span><b>Liberou: ${u.nome}!</b> ${cap(u.desc)}.</span></p>`).join('')}
     <div class="stats fmstats${tiles.length > 3 ? ' c4' : ''}">${tiles.map(([v, l, c]) => `<div class="stat ${c || ''}"><b>${v}</b><small>${l}</small></div>`).join('')}</div>
     ${WOD.resultHtml(sess, st.sessions)}
+    ${vmax ? `<p class="sug good fmvia"><span class="viamed">${BA.viaSvg(vmax, { size: 28 })}</span><span>Via clássica: <b>${esc(f.via.nome)} · ${VI.MARCAS[vmax]}</b></span></p>` : ''}
     ${nb ? `<div class="newbadges"><h3 class="sechead">Nova${nb > 1 ? 's' : ''} conquista${nb > 1 ? 's' : ''}</h3>${f.fresh.map((b) => `<button class="nb" data-action="fin-badge" data-id="${b.id}" data-fin="${esc(sess.id)}"><span class="bi">${finIcon(b)}</span><span class="grow"><b>${b.nome}</b><small class="muted">${cap(b.desc)}</small></span>${ic('right')}</button>`).join('')}</div>` : ''}
     <div class="fmwk ${wkOk ? 'ok' : ''}"><span class="grow"><b>Meta da semana</b><small class="muted">${wkOk ? 'Batida!' : `Falta${falta > 1 ? 'm' : ''} ${falta} treino${falta > 1 ? 's' : ''}`}</small></span>
       <span class="fmdots">${Array.from({ length: Math.min(f.wk.goal, 7) }, (_, i) => `<i class="${i < f.wk.done ? 'on' : ''}"></i>`).join('')}</span><b class="num-d">${f.wk.done}/${f.wk.goal}</b></div>
@@ -3276,7 +3455,7 @@ const wdate = (t) => new Date(t).toLocaleDateString('pt-BR', { weekday: 'long', 
 const dur = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)}h${String(Math.floor((sec % 3600) / 60)).padStart(2, '0')}` : mmss(sec));
 const levelFoot = () => { const L = levelOf(); return `Nível ${L.level} · ${L.title}`; };
 const workSets = (s) => s.entries.reduce((n, e) => n + SR.workCount(e.sets.map((x) => (x.done === false ? x : { ...x, done: true }))), 0);
-const heatBody = (w, inten = BT.intensities(w)) => ({ view: BT.pickView(w), colors: Object.fromEntries(Object.entries(inten).map(([m, v]) => [m, heatColor(v)])), skin: SK.id });
+const heatBody = (w, inten = BT.intensities(w), itens = []) => ({ view: BT.pickView(w), colors: comRegioes(Object.fromEntries(Object.entries(inten).map(([m, v]) => [m, heatColor(v)])), inten, itens), skin: SK.id });
 // Treino e resumo (pedido do André, 15/11/2026): avatar 3D de verdade, inteiro e girado 45°, com o mapa de calor das
 // séries, ao lado do gráfico aranha dos grupos (sem números). Sem WebGL, o cartão usa o corpo das miniaturas (body).
 const AVATAR_YAW = -Math.PI / 4;
@@ -3286,12 +3465,12 @@ const groupSets = (sets) => Object.fromEntries(Object.entries(GROUPS).map(([g, m
  * calor do assunto (não mais a cor do tema), de frente ou de costas conforme os músculos. Sem WebGL, usa `body`.
  */
 const FIG_YAW = Math.PI / 10;
-function figureParts(w) {
-  const body = heatBody(w); const back = body.view[0] === 'b';
+function figureParts(w, itens) {
+  const body = heatBody(w, undefined, itens); const back = body.view[0] === 'b';
   return { body, figure: { snap: () => B3.snapshot({ w: 800, h: 1100, colors: body.colors, glow: null, yaw: back ? Math.PI - FIG_YAW : FIG_YAW }) } };
 }
-function avatarParts(sets, inten) {
-  const body = heatBody(sets, inten);
+function avatarParts(sets, inten, itens) {
+  const body = heatBody(sets, inten, itens);
   return { body, radar: groupSets(sets), avatar: { snap: () => B3.snapshot({ w: 800, h: 1100, colors: body.colors, glow: null, yaw: AVATAR_YAW }) } };
 }
 
@@ -3319,6 +3498,18 @@ function bestMark(exId) {
   return { label, date: best.date, detail };
 }
 
+/**
+ * A subida até `ate` pelos treinos `ss` (cards de conquista e de nível): XP, nível, treinos que contam, semanas desde
+ * o primeiro treino (0 sem treino) e o dia dele ("24 de setembro"; '' sem treino).
+ */
+function subidaAte(ss, ate) {
+  const all = xpAll(ss); const L = levelOf(all); const n = all.treinos;
+  const first = ss.reduce((m, s) => Math.min(m, s.date), Infinity);
+  const wks = Number.isFinite(first) ? Math.max(1, Math.ceil((ate - first + 1) / (7 * DAY))) : 0;
+  const desde = Number.isFinite(first) ? new Date(first).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }) : '';
+  return { all, L, n, wks, desde };
+}
+
 const SHARE_CARDS = {
   treino(sess, gain) {
     const xp = gain ?? xpAll().perSession.get(sess)?.total ?? 0;
@@ -3326,7 +3517,7 @@ const SHARE_CARDS = {
     return { kicker: `Treino concluído · ${wdate(sess.date)}`, title: sess.name || 'Treino',
       stats: [[dur(sess.durationSec || 0), 'duração'], [SR.fmtSets(workSets(sess)), 'séries'], [kfmt(sessionVolume(sess)), 'kg'], [`+${xp}`, 'XP', true]],
       note: recs.length ? `★ Recorde ${recs.length > 1 ? 'em' : 'no'} ${recs.slice(0, 3).join(', ')}${recs.length > 3 ? ` e mais ${recs.length - 3}` : ''}` : '',
-      ...avatarParts(...((h) => [h.w, h.inten])(sessCalor(sess))), foot: levelFoot() };
+      ...avatarParts(...((h) => [h.w, h.inten, h.itens])(sessCalor(sess))), foot: levelFoot() };
   },
   /** Percurso do GPS sobre o mapa (30/11/2026, pedido do André): mapa grande, km, tempo andando, ritmo e XP. */
   percurso(sess, route) {
@@ -3349,8 +3540,8 @@ const SHARE_CARDS = {
   rotina(r) {
     const items = r.items.filter((i) => BY_ID[i.ex]);
     return { kicker: `Rotina · ${items.length} exercício${items.length === 1 ? '' : 's'}`, title: r.name,
-      list: items.map((it) => ({ a: BY_ID[it.ex].nome, b: `${it.sets} × ${goalTxt(BY_ID[it.ex], it.min, it.max)}${it.plan ? planText(it.plan) : ''}` })),
-      ...figureParts(BT.muscleWeights(items, BY_ID)), foot: 'peça o arquivo para treinar igual' };
+      list: items.map((it) => ({ a: BY_ID[it.ex].nome, b: `${qtdTxt(r.wod, it, BY_ID[it.ex])}${it.plan ? planText(it.plan) : ''}` })),
+      ...figureParts(BT.muscleWeights(items, BY_ID), items.map((it) => ({ ex: it.ex, n: Math.max(1, +it.sets || 1) }))), foot: 'peça o arquivo para treinar igual' };
   },
   /** Cartão da subida (etapa 3): a trilha no cume em uso, as bandeiras e o resumo do plano. */
   subida() {
@@ -3366,20 +3557,21 @@ const SHARE_CARDS = {
   /** Conquista (28/11/2026, pedido do André): a badge grande e a subida até ela (treinos, XP, nível e desde quando). */
   conquista(b, date) {
     // a subida até a conquista: treinos, XP e nível no dia em que ela veio (para uma badge antiga, os números de então)
-    const ate = date || Date.now(); const ss = st.sessions.filter((s) => s.date <= ate);
-    const all = xpAll(ss); const L = levelOf(all); const n = all.treinos;
-    const first = ss.reduce((m, s) => Math.min(m, s.date), Infinity);
-    const wks = Number.isFinite(first) ? Math.max(1, Math.ceil((ate - first + 1) / (7 * DAY))) : 0;
-    const desde = Number.isFinite(first) ? new Date(first).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }) : '';
+    const ate = date || Date.now(); const { all, L, n, wks, desde } = subidaAte(st.sessions.filter((s) => s.date <= ate), ate);
     const since = !wks ? '' : n <= 1 ? 'Logo no primeiro treino' : `Em ${wks} semana${wks === 1 ? '' : 's'} de treino, desde ${desde}`;
     const serie = serieOf(b.id);
     return { trophy: { color: BA.FINISH[b.tier]?.a, rank: [b.tierNome, serie?.nome].filter(Boolean).join(' · '),
       journey: [[n.toLocaleString('pt-BR'), n === 1 ? 'treino' : 'treinos'], [all.total.toLocaleString('pt-BR'), 'XP', true], [`Nível ${L.level}`, L.title]], since },
     kicker: date ? `Nova conquista · ${longDate(date)}` : 'Nova conquista', art: BA.badgeSvg(b, { size: 560, standalone: true }), title: b.nome, sub: b.desc, foot: 'Venha subir também' };
   },
+  /** Nível (04/12/2026, pedido do André): como a conquista, com a medalha do nível, a aura, o que ele liberou e a subida até aqui. */
   nivel() {
-    const all = xpAll(); const L = levelOf(all); const aura = P.auraOf(L.level);
-    return { center: true, kicker: 'Nível alcançado', big: String(L.level), title: L.title, sub: `${all.total.toLocaleString('pt-BR')} XP no total`, note: aura.color ? `Aura ${aura.name}` : '', foot: `${st.sessions.length} treinos` };
+    const { all, L, n, wks, desde } = subidaAte(st.sessions, Date.now()); const aura = P.auraOf(L.level);
+    const pz = P.levelPrizes()[L.level]; const lib = prizeText(pz && { aura: pz.aura?.name || '', names: !!pz.names });
+    return { trophy: { color: BA.FINISH[4].a, rank: `Nível ${L.level}${aura.tier ? ` · Aura ${aura.name}` : ''}`,
+      journey: [[n.toLocaleString('pt-BR'), n === 1 ? 'treino' : 'treinos'], [all.total.toLocaleString('pt-BR'), 'XP', true], [String(wks), wks === 1 ? 'semana' : 'semanas']],
+      since: desde ? `Desde ${desde}` : '' },
+    kicker: 'Nível alcançado', art: BA.levelSvg(L.level, { size: 560, standalone: true }), title: L.title, sub: lib ? `Liberou ${lib}.` : '', foot: 'Venha subir também' };
   },
   desafios() {
     const wk = ensureChallenges(); const list = CH.weekStatus(wk, st.sessions, BY_ID); const ok = list.filter((c) => c.ok);
@@ -3395,18 +3587,18 @@ const SHARE_CARDS = {
     const what = { day: 'do dia', week: 'da semana', month: 'do mês', all: 'total' }[sum.mode];
     return { kicker: `Resumo ${what} · ${periodLabel(sum.mode, sum.ref)}`, title: `${ss.length} treino${ss.length === 1 ? '' : 's'}`,
       stats: [[kfmt(ss.reduce((n, s) => n + sessionVolume(s), 0)), 'kg'], [SR.fmtSets(ss.reduce((n, s) => n + workSets(s), 0)), 'séries'], [days, days === 1 ? 'dia' : 'dias'], [min >= 60 ? `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}` : `${min}min`, 'treinando']],
-      ...avatarParts(E.muscleSets(ss, BY_ID)), foot: levelFoot() };
+      ...avatarParts(E.muscleSets(ss, BY_ID), undefined, itensSeries(ss)), foot: levelFoot() };
   },
   /** Um recorde específico (popup do Início, 15/11/2026): a marca, a série que a deu e a anterior. */
   recordeDe(x) {
     const e = BY_ID[x.ex]; const r = recInfo(x);
     const w = Object.fromEntries(E.workingPercents(e).map((m) => [m.m, m.pct]));
-    return { kicker: `${r.what} · ${longDate(x.date)}`, title: e.nome, big: r.big, note: [x.kind === 'load' ? '1RM estimado' : '', r.serie, r.before ? `antes ${r.before.replace(' (1RM estimado)', '')}` : ''].filter(Boolean).join(' · '), ...figureParts(w), foot: levelFoot() };
+    return { kicker: `${r.what} · ${longDate(x.date)}`, title: e.nome, big: r.big, note: [x.kind === 'load' ? '1RM estimado' : '', r.serie, r.before ? `antes ${r.before.replace(' (1RM estimado)', '')}` : ''].filter(Boolean).join(' · '), ...figureParts(w, [{ ex: e.id, n: 1 }]), foot: levelFoot() };
   },
   recorde(exId) {
     const e = BY_ID[exId]; const m = bestMark(exId);
     const w = Object.fromEntries(E.workingPercents(e).map((r) => [r.m, r.pct]));
-    return { kicker: `Recorde pessoal · ${longDate(m.date)}`, title: e.nome, big: m.label, note: m.detail, ...figureParts(w), foot: levelFoot() };
+    return { kicker: `Recorde pessoal · ${longDate(m.date)}`, title: e.nome, big: m.label, note: m.detail, ...figureParts(w, [{ ex: e.id, n: 1 }]), foot: levelFoot() };
   },
 };
 
@@ -3583,6 +3775,19 @@ function createRoutine(name, muscles, per, o) {
   return r;
 }
 
+/**
+ * Exercícios com que o "Iniciar treino" começa a rotina (a rotina não muda): no Wod, os do Wod; senão, cada item com as
+ * séries da fase de agora, se for rotina da subida (2 no acampamento base, metade na semana leve), a meta de tempo e a
+ * carga de começo do plano. O card do treino de hoje simula este mesmo treino para o "cerca de N XP".
+ */
+function entradasRotina(r) {
+  if (r.wod) return WOD.entriesFor(r);
+  const fase = idsSubida().has(r.id) ? faseSubida() : null; const series = (i) => (i.pq && fase ? PLN.seriesNaFase(i.sets, fase) : i.sets);
+  return r.items.filter((i) => BY_ID[i.ex]).map((i) => comCarga(withMeta(newEntryU(i.ex, series(i), i.min, i.max, i.plan), i), i));
+}
+/** Exercícios com que o "Iniciar agora" começa o treino livre montado (ou o editado antes de iniciar); o card de hoje simula estes no "cerca de N XP". */
+const entradasLivre = () => (livreOk()?.items || []).filter((i) => BY_ID[i.ex]).map((i) => comCarga(withMeta(newEntryU(i.ex, i.sets, i.min, i.max, i.plan), i), i));
+
 const actions = {
   'share-sess'(b) {
     const s = st.sessions.find((x) => x.id === b.dataset.id); if (!s) return;
@@ -3651,12 +3856,13 @@ const actions = {
   'rec-muscle'(b) { location.hash = `#/musculo/${b.dataset.m}/r`; }, // igual a tocar no músculo do corpo: o que gerou a fadiga
   'bk-all'() { document.querySelectorAll('.bkopt input').forEach((c) => { c.checked = true; }); bkCount(); },
   'bk-none'() { document.querySelectorAll('.bkopt input').forEach((c) => { c.checked = false; }); bkCount(); },
-  'bk-go'() {
+  async 'bk-go'() {
     const keys = [...document.querySelectorAll('.bkopt input:checked')].map((c) => c.value);
     if (!keys.length || !bkInfo) return;
     const names = bkInfo.groups.filter((g) => keys.includes(g.key)).map((g) => g.label.toLowerCase()).join(', ');
-    if (!confirm(`Restaurar: ${names}? Isso substitui estas partes no aparelho; o que você não marcou fica como está.`)) return;
-    st = S.restoreBackup(bkInfo, keys); bkInfo = null;
+    const info = bkInfo;
+    if (!(await askApp('Restaurar backup?', `Substitui no aparelho: ${names}. O que você não marcou fica como está.`, { ok: 'Restaurar' })) || bkInfo !== info) return;
+    st = S.restoreBackup(info, keys); bkInfo = null;
     if (st.onboarded === false) { st.onboarded = true; st.tour = { done: true, seen: {} }; S.save(); }
     closeModal(); toast('Backup restaurado'); render();
   },
@@ -3665,6 +3871,7 @@ const actions = {
     const sx = st.sessions.find((x) => x.id === b.dataset.id); if (!sx) return;
     const r = st.routines.find((x) => x.id === sx.routineId);
     if (r) { actions['start-routine']({ dataset: { id: r.id } }); return; }
+    if (SOT.repetir(sx)) return; // Wod do dia feito na hora (sem rotina): o mesmo Wod, pelo caminho do Fazer agora (js/sorteiotela.js)
     if (livreOk()?.ed && livreOk().sess === sx.id && livreN()) { actions['livre-start'](); return; } // editado antes de iniciar: começa a versão editada
     const items = sx.entries.filter((en) => BY_ID[en.ex] && en.sets.some((x) => x.done)).map((en) => ({ ex: en.ex, sets: en.sets.filter((x) => !x.warm && x.done).length || 1, min: en.min || 8, max: en.max || 12 }));
     startWorkout(sx.name, null, items.map((i) => newEntryU(i.ex, i.sets, i.min, i.max)));
@@ -3672,10 +3879,10 @@ const actions = {
   'start-routine'(b) {
     const r = st.routines.find((x) => x.id === b.dataset.id);
     if (r && !r.wod && livreOk()?.ed && livreOk().routineId === r.id && livreN()) { actions['livre-start'](); return; } // editado antes de iniciar: começa a versão editada
-    if (r?.wod) { if (r.items.some((i) => BY_ID[i.ex])) startWorkout(r.name, r.id, WOD.entriesFor(r), { wod: { ...r.wod, round: 0 } }); else toast('Adicione exercícios ao Wod primeiro'); }
-    else if (r) { // rotina da subida: os exercícios do plano entram com as séries da fase de agora (2 no acampamento base, metade na semana leve); a rotina não muda
-      const fase = idsSubida().has(r.id) ? faseSubida() : null; const series = (i) => (i.pq && fase ? PLN.seriesNaFase(i.sets, fase) : i.sets); const antes = st.active;
-      startWorkout(r.name, r.id, r.items.filter((i) => BY_ID[i.ex]).map((i) => comCarga(withMeta(newEntryU(i.ex, series(i), i.min, i.max, i.plan), i), i)));
+    if (r?.wod) { if (r.items.some((i) => BY_ID[i.ex])) startWorkout(r.name, r.id, entradasRotina(r), { wod: WOD.activeWod(r) }); else toast('Adicione exercícios ao Wod primeiro'); }
+    else if (r) { // rotina da subida: os exercícios do plano entram com as séries da fase de agora (entradasRotina); a rotina não muda
+      const fase = idsSubida().has(r.id) ? faseSubida() : null; const antes = st.active;
+      startWorkout(r.name, r.id, entradasRotina(r));
       if (st.active && st.active !== antes && (fase === 'adaptacao' || fase === 'leve')) toast(fase === 'adaptacao' ? 'Acampamento base: 2 séries por exercício nesta fase' : 'Semana leve do cume: metade das séries');
     }
   },
@@ -3683,12 +3890,12 @@ const actions = {
     if (!livreOk()) { st.livre = { id: LIVRE, name: 'Treino livre', items: [] }; S.save(); }
     location.hash = `#/rotina/${LIVRE}`;
   },
-  'edit-start'(b) { // Editar antes de iniciar: copia os exercícios do treino para a montagem (a rotina não muda)
+  async 'edit-start'(b) { // Editar antes de iniciar: copia os exercícios do treino para a montagem (a rotina não muda)
     const sx = b.dataset.sess ? st.sessions.find((x) => x.id === b.dataset.sess) : null;
     const r = st.routines.find((x) => x.id === b.dataset.id); if (r?.wod || (!r && !sx)) return;
     const l = livreOk(); const mesmo = l?.ed && (r ? l.routineId === r.id : l.sess === sx.id);
     if (!mesmo) {
-      if (livreN() && !confirm(l.ed ? `Descartar as mudanças em "${l.name}" e editar este treino?` : 'Você tem um treino livre montado. Descartar a montagem e editar este treino?')) return;
+      if (livreN() && !(await askApp(l.ed ? 'Descartar as mudanças?' : 'Descartar o treino livre?', l.ed ? `As mudanças em "${l.name}" saem para editar este treino.` : 'O treino livre montado sai para editar este treino.', { ok: 'Descartar e editar' }))) return;
       let items;
       if (r) { const fase = idsSubida().has(r.id) ? faseSubida() : null; items = r.items.filter((i) => BY_ID[i.ex]).map((i) => ({ ...structuredClone(i), sets: i.pq && fase ? PLN.seriesNaFase(i.sets, fase) : i.sets })); }
       else items = sx.entries.filter((en) => BY_ID[en.ex] && en.sets.some((x) => x.done)).map((en) => ({ ex: en.ex, sets: en.sets.filter((x) => !x.warm && x.done).length || 1, min: en.min || 8, max: en.max || 12 }));
@@ -3697,14 +3904,14 @@ const actions = {
     location.hash = `#/rotina/${LIVRE}`;
   },
   'livre-start'() {
-    const l = livreOk(); const items = (l?.items || []).filter((i) => BY_ID[i.ex]);
-    if (!items.length) { toast('Adicione pelo menos um exercício'); return; }
+    const l = livreOk(); const en = entradasLivre();
+    if (!en.length) { toast('Adicione pelo menos um exercício'); return; }
     const antes = st.active; const rid = l.ed && st.routines.some((x) => x.id === l.routineId) ? l.routineId : null; // editado antes de iniciar: continua sendo o treino da rotina
-    startWorkout(l.name || 'Treino livre', rid, items.map((i) => comCarga(withMeta(newEntryU(i.ex, i.sets, i.min, i.max, i.plan), i), i)));
+    startWorkout(l.name || 'Treino livre', rid, en);
     if (st.active && st.active !== antes) { delete st.livre; S.save(); } // começou: a montagem já virou o treino
   },
-  'livre-discard'() {
-    const l = livreOk(); if (l?.items.length && !confirm(l.ed ? 'Descartar as mudanças deste treino?' : 'Descartar o treino livre que você montou?')) return;
+  async 'livre-discard'() {
+    const l = livreOk(); if (l?.items.length && !(await askApp(l.ed ? 'Descartar as mudanças?' : 'Descartar o treino livre?', l.ed ? 'O treino volta como era.' : 'O que você montou será apagado.'))) return;
     delete st.livre; S.save(); location.hash = '#/treino';
   },
   finish,
@@ -3804,6 +4011,22 @@ const actions = {
   'cume-op'(b) { for (const x of document.querySelectorAll('#dlgbody .cop')) { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }
     const ok = $('#dlgbody [data-action="cume-ok"]'); if (ok) { ok.dataset.k = b.dataset.k; ok.disabled = false; ok.textContent = `Ficar com ${CU.CENAS[b.dataset.k]}`; } },
   'cume-ok'(b) { const { col, pend } = colecaoNow(); const c = pend > 0 ? COL.escolher(col, b.dataset.k) : null; if (!c) return; st.cumes = c; S.save(); rerender(); openModal(cumeGanho(b.dataset.k)); CU.vivos(); },
+  // Pedras do Wod (aba Cumes; 05/12/2026): as mesmas janelas dos cumes, com as regras de js/pedras.js. A pedra em uso fica em st.cumes.uso.
+  'pedra-info'(b) { if (PE.reparar(st.pedras).novo.includes(b.dataset.k)) return actions['pedra-novo'](b); const h = pedraPopup(b.dataset.k); if (h) openModal(h); },
+  // Premium que entrou sozinha: a pessoa viu, sai da lista de novas (o aviso e o selo somem)
+  'pedra-novo'(b) { const k = b.dataset.k; const p = PE.reparar(st.pedras); if (!p.novo.includes(k)) return; st.pedras = PE.visto(p, k); S.save(); rerender(); openModal(pedraGanho(k)); },
+  'pedra-usar'(b) { const k = b.dataset.k; const c = COL.usar(COL.reparar(st.cumes), k, PE.reparar(st.pedras).tem); if (!c) return; st.cumes = c; S.save(); closeModal(); rerender(); toast(`${CU.nome(k)} está no seu Início`); },
+  'pedra-escolher'(b) { const h = pedraEscolha(b?.dataset?.p === '1'); if (h) openModal(h); },
+  // do card de conclusão do Wod: fecha o card, vai à aba Cumes e abre a escolha de pedra (ou a Premium que entrou sozinha) por cima
+  'pedra-tour'(b) {
+    const p = b?.dataset?.p; const k = b?.dataset?.k; closeModal(); clearTimeout(tourTimer); ui.ctab = 'cumes'; persistUi();
+    const abre = () => { if (location.hash !== '#/conquistas') return; if (k) { actions['pedra-novo']({ dataset: { k } }); return; } const h = pedraEscolha(p === '1'); if (h) openModal(h); };
+    if (location.hash === '#/conquistas') { render(); window.scrollTo(0, 0); abre(); } else { window.addEventListener('hashchange', abre, { once: true }); location.hash = '#/conquistas'; }
+  },
+  'pedra-op'(b) { for (const x of document.querySelectorAll('#dlgbody .cop')) { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }
+    const ok = $('#dlgbody [data-action="pedra-ok"], #dlgbody [data-action="pedra-okp"]'); if (ok) { ok.dataset.k = b.dataset.k; ok.disabled = false; ok.textContent = `Ficar com ${CU.nome(b.dataset.k)}`; } },
+  'pedra-ok'(b) { const { ped, pend } = pedrasNow(); const p = pend > 0 ? PE.escolher(ped, b.dataset.k) : null; if (!p) return; st.pedras = p; S.save(); rerender(); openModal(pedraGanho(b.dataset.k)); },
+  'pedra-okp'(b) { const { ped, g } = pedrasNow(); const p = PE.escolherPremium(ped, g, b.dataset.k); if (!p) return; st.pedras = p; S.save(); rerender(); openModal(pedraGanho(b.dataset.k)); },
   'close-go'(b) { closeModal(); location.hash = b.getAttribute('href'); },
   'skin-apply'(b) {
     const k = b.dataset.k; closeModal();
@@ -3906,7 +4129,9 @@ const actions = {
   'go-badge'(b) { closeModal(); location.hash = b.dataset.id ? `#/conquistas/${b.dataset.id}` : '#/conquistas'; },
   'av-hora'(b) { const c = AV.cfgDe(st.settings.avisos); const k = b.dataset.k === 'noite' ? 'noite' : 'dia'; st.settings.avisos = { ...c, [k]: (c[k] + +b.dataset.d + 24) % 24 }; S.save(); rerender(); avisosNow(); }, // hora de um lembrete do Android, de 0h a 23h, dando a volta
   'goal-adj'(b) { st.settings.weekGoal = Math.max(1, Math.min(7, (st.settings.weekGoal || 4) + +b.dataset.d)); st.goalLog = BD.logGoal(st.goalLog, st.settings.weekGoal); S.save(); rerender(); }, // a meta nova vale desta semana em diante
-  cancel() { if (confirm('Descartar o treino em andamento?')) { RT.remove(st.active.id); st.active = null; rest = null; N.cancelRest(); S.save(); render(); } },
+  cancel() { const a = st.active; askApp('Descartar o treino?', 'O que você fez neste treino não será salvo.', { ok: 'Descartar treino', no: 'Continuar treinando' }).then((ok) => { if (ok && st.active === a) { RT.remove(a.id); st.active = null; rest = null; N.cancelRest(); S.save(); render(); } }); },
+  'ask-ok'() { askEnd(true); askClose(); },
+  'ask-no'() { askEnd(false); askClose(); },
   'tech-open'(b) { openModal(techHtml(st.active.entries[+b.dataset.ei].ex, +b.dataset.ei)); },
   'tech-info'(b) { openModal(techHtml(b.dataset.id, null)); },
   'tech-set'(b) {
@@ -3943,7 +4168,7 @@ const actions = {
     openModal(`<h2>O que fazer com este exercício?</h2>
       <p class="hint"><b>${esc(ex?.nome || en.ex)}</b></p>
       <div class="menu-col">
-        <button class="btn primary block" data-action="swap-open" data-id="${esc(en.ex)}">${ic('swap')} Trocar por outro exercício</button>
+        <button class="btn primary block" data-action="swap-open" data-id="${esc(en.ex)}" data-ei="${ei}">${ic('swap')} Trocar por outro exercício</button>
         <button class="btn outline block" data-action="ex-notes" data-id="${esc(en.ex)}">${ic('note')} Anotações</button>
         ${st.active.wod ? '' : `<button class="btn outline block" data-action="uni-toggle" data-ei="${ei}">${en.sets.some((x) => x.side) ? 'Voltar a uma linha por série' : 'Fazer um lado de cada vez (D e E)'}</button>`}
         <button class="btn outline block danger" data-action="rm-ex" data-ei="${ei}">${ic('x')} Remover do treino</button>
@@ -3959,7 +4184,7 @@ const actions = {
   'rm-ex'(b) {
     const ei = +b.dataset.ei; const en = st.active.entries[ei]; const ex = BY_ID[en.ex];
     const done = en.sets.filter((s) => s.done).length;
-    let xp = 0; try { xp = done ? G.liveXP(st.active.entries, en).gain : 0; } catch { xp = 0; }
+    let xp = 0; try { xp = done ? G.liveXP(st.active.entries, en, null, st.active?.wod).gain : 0; } catch { xp = 0; }
     openModal(`<h2>Remover exercício?</h2>
       <p class="hint"><b>${esc(ex?.nome || en.ex)}</b> sai deste treino${done ? `, junto com ${done} série${done > 1 ? 's' : ''} já feita${done > 1 ? 's' : ''}` : ''}. Você poderá desfazer por alguns segundos.</p>
       ${xp > 0 ? `<div class="card warnbox xpwarn"><b>Você vai perder ${xp} XP.</b> Se você excluir este exercício, o XP que ele rendeu neste treino (${done} série${done > 1 ? 's' : ''}${en.sets.some((s) => s.done && s.pr) ? ', com recorde' : ''}) será perdido: ele deixa de contar no XP, nos recordes e no volume.</div>` : ''}
@@ -4061,10 +4286,10 @@ const actions = {
   },
   pick(b) { pickPreview(b.dataset.id); }, // toca no exercício: abre o cartão com a descrição para decidir
   'pick-add'(b) { pickCb?.(b.dataset.id); },
-  'pick-back'() { openPick(pickCtx.title, pickCtx.mine, pickCtx.q, pickCtx.chips); },
+  'pick-back'() { openPick(pickCtx.title, pickCtx.mine, pickCtx.q, pickCtx.chips, pickCtx.notas); },
   'pick-q'(b) { // atalho da busca: 1º toque liga, 2º exclui, 3º desliga; os outros atalhos e o texto continuam valendo
     pickCtx.chips = BU.cycleChip(pickCtx.chips, b.dataset.q);
-    RX.mantem($('#pquick'), () => { $('#pquick').innerHTML = pickQuick(pickCtx.chips); }); // a fileira não volta ao primeiro atalho (30/11/2026)
+    RX.mantem($('#pquick'), () => { $('#pquick').innerHTML = pickQuick(pickCtx.chips, pickCtx.notas); }); // a fileira não volta ao primeiro atalho (30/11/2026)
     $('#plist').innerHTML = exList(pickFilter(), 'pick', 40);
   },
   close: closeModal,
@@ -4148,7 +4373,7 @@ const actions = {
   'sw-reset'() { sw = { running: false, t0: 0, acc: 0, laps: [] }; $('#dlgbody').innerHTML = timersHtml(); },
   'rest-mini'() { ui.restMini = !ui.restMini; persistUi(); applyRestLayout(); },
   'rest-reset-pos'() { ui.restPos = null; persistUi(); applyRestLayout(); toast('Relógio voltou ao lugar padrão'); },
-  'lib-muscle'(b) { lib.muscle = b.dataset.m; lib.limit = 60; location.hash = '#/biblioteca'; },
+  'lib-muscle'(b) { lib.muscle = b.dataset.m; lib.reg = null; lib.limit = 60; location.hash = '#/biblioteca'; },
   'ex-to-routine'(b) {
     const ex = BY_ID[b.dataset.id]; if (!ex) return;
     openModal(`<h2>Incluir em qual rotina?</h2><p class="hint"><b>${esc(ex.nome)}</b> entra no fim da rotina escolhida.</p>
@@ -4170,10 +4395,22 @@ const actions = {
   'open-ex'(b) { location.hash = `#/ex/${encodeURIComponent(b.dataset.id)}`; },
   chip(b) { // 3 toques (26/11/2026): liga o músculo, exclui ele da lista, desliga; "Todos" limpa tudo
     const m = b.dataset.m || null;
+    const antes = lib.muscle;
     if (!m) { lib.muscle = null; lib.not = []; } else if (lib.muscle === m) { lib.muscle = null; lib.not = [...lib.not, m]; } else if (lib.not.includes(m)) lib.not = lib.not.filter((x) => x !== m); else lib.muscle = m;
+    if (lib.muscle !== antes) lib.reg = null; // trocar ou desligar o músculo desliga a parte (só tirar a exclusão de outro não)
     lib.limit = 60; render();
   },
+  rchip(b) { // parte do músculo escolhido: liga, outro toque desliga
+    const r = b.dataset.r; if (RG.REGIONS[r]?.g !== lib.muscle) return;
+    lib.reg = lib.reg === r ? null : r; lib.limit = 60; render();
+  },
   favfilter() { lib.fav = !lib.fav; lib.limit = 60; render(); },
+  notesfilter() { lib.notas = !lib.notas; lib.limit = 60; render(); },
+  'pick-notas'() { // atalho "Com notas" da busca ao adicionar: liga e desliga, junto com o texto e os outros atalhos
+    pickCtx.notas = !pickCtx.notas;
+    RX.mantem($('#pquick'), () => { $('#pquick').innerHTML = pickQuick(pickCtx.chips, pickCtx.notas); });
+    $('#plist').innerHTML = exList(pickFilter(), 'pick', 40);
+  },
   'cat-open'() { openModal(catSheet()); },
   'cat-set'(b) { lib.cat = CATEGORIES[b.dataset.k] ? b.dataset.k : ''; lib.limit = 60; closeModal(); render(); },
   'lib-heat'(b) { // troca o período do mapa de calor sem remontar a tela (o 3D e o filtro aberto ficam)
@@ -4259,7 +4496,7 @@ const actions = {
   },
   'r-add'(b) {
     pickCb = (id) => { const r = rotinaDe(b.dataset.id); r.items.push(r.wod ? WOD.newItem(id, r.wod) : { ex: id, sets: 3, min: goalReps(id)[0], max: goalReps(id)[1] }); S.save(); closeModal(); rerender(); };
-    openPick('Adicionar à rotina', false);
+    openPick('Adicionar à rotina', false, b.dataset.q || ''); // o botão do aviso das partes do músculo já chega buscando a parte
   },
   'r-del'(b) {
     const r = rotinaDe(b.dataset.id); const it = r.items[+b.dataset.i]; const ex = BY_ID[it.ex];
@@ -4334,14 +4571,17 @@ const actions = {
   'sess-prog'(b) { location.hash = `#/ex/${encodeURIComponent(b.dataset.id)}`; setTimeout(() => document.getElementById('evolucao')?.scrollIntoView({ block: 'start' }), 80); },
   'sess-del'(b) { // 30/11/2026: o aviso diz tudo o que sai junto (XP, nível, badges, recordes, cume, movimento)
     const s = st.sessions.find((x) => x.id === b.dataset.id); if (!s) return;
-    const p = perdaDe(s); const nome = (k) => esc(CU.CENAS[k] || k);
+    const p = perdaDe(s); const nome = (k) => esc(CU.nome(k));
     const itens = [
       `<li><b>−${p.xp} XP</b>${p.L1.level < p.L0.level ? `: o nível volta de ${p.L0.level} para ${p.L1.level}` : ''}</li>`,
       p.badges.length ? `<li>Badge${p.badges.length > 1 ? 's' : ''}: <b>${p.badges.map((x) => esc(x.nome)).join(', ')}</b></li>` : '',
+      ...p.vias.map((v) => `<li>Via clássica: <b>${esc(v.nome)} · ${VI.marcasTxt(v.marcas)}</b></li>`),
       p.recs.length ? `<li>Recorde${p.recs.length > 1 ? 's' : ''} deste treino: ${p.recs.map(esc).join(', ')}</li>` : '',
       p.tirou.cumes.length ? `<li>Cume: <b>${p.tirou.cumes.map(nome).join(', ')}</b></li>` : '',
       p.tirou.anim.length ? `<li>Movimento do cume ${p.tirou.anim.map(nome).join(', ')}</li>` : '',
       p.tirou.oferta ? '<li>A escolha de cume que estava em aberto</li>' : '',
+      p.tirouP.pedras.length ? `<li>Pedra: <b>${p.tirouP.pedras.map(nome).join(', ')}</b></li>` : '',
+      p.tirouP.oferta ? '<li>A escolha de pedra que estava em aberto</li>' : '',
     ].join('');
     openModal(`<h2>Excluir este treino?</h2><p class="hint"><b>${esc(s.name)}</b>, ${fdateTime(s.date)}, sai do histórico. Sai também tudo o que você ganhou com ele:</p>
       <ul class="perda">${itens}</ul>
@@ -4350,16 +4590,19 @@ const actions = {
   },
   'sess-del-yes'(b) {
     const i = st.sessions.findIndex((x) => x.id === b.dataset.id); if (i < 0) return;
-    const p = perdaDe(st.sessions[i]); const antes = { badges: { ...st.badges }, cumes: st.cumes ? JSON.parse(JSON.stringify(st.cumes)) : st.cumes };
+    const p = perdaDe(st.sessions[i]); const copia = (o) => (o ? JSON.parse(JSON.stringify(o)) : o);
+    const antes = { badges: { ...st.badges }, cumes: copia(st.cumes), pedras: copia(st.pedras) };
     const [x] = st.sessions.splice(i, 1); st.trash = [...(st.trash || []), { ...x, deletedAt: Date.now() }];
     for (const bd of p.badges) delete st.badges[bd.id];
     for (const [id, d] of Object.entries(st.badges)) if (d === x.date && p.datas[id] != null) st.badges[id] = p.datas[id]; // badge que fica, com a data do treino que agora a dá
     st.cumes = p.col;
+    if (p.tirouP.pedras.length || p.tirouP.oferta) st.pedras = p.ped; // a pedra que estava no Início pode sair: o uso passa a ser o que o Início mostra (o último cume), para a pedra não voltar sozinha
+    if (st.cumes && CU.ehPedra(st.cumes.uso) && !PE.reparar(st.pedras).tem.includes(st.cumes.uso)) st.cumes.uso = cumeEmUso();
     S.save(); closeModal(); location.hash = '#/resumo'; render();
     toast('Treino excluído', { label: 'Desfazer', fn: () => {
       if (st.sessions.some((y) => y.id === x.id)) return;
       st.trash = (st.trash || []).filter((t) => t.id !== x.id); st.sessions.splice(Math.min(i, st.sessions.length), 0, x);
-      st.badges = antes.badges; st.cumes = antes.cumes;
+      st.badges = antes.badges; st.cumes = antes.cumes; if (antes.pedras === undefined) delete st.pedras; else st.pedras = antes.pedras;
       S.save(); render(); toast('Treino restaurado');
     } });
   },
@@ -4369,8 +4612,8 @@ const actions = {
     N.shareFile({ name, mime: 'application/json', text: S.exportJSON(), title: 'Backup do Ascent Fitness' })
       .then((r) => { if (r === 'downloaded') toast('Backup baixado'); }).catch((e) => toast(`Não foi possível exportar: ${e?.message || e}`));
   },
-  reset() {
-    if (confirm('Apagar TODOS os treinos, rotinas e ajustes deste aparelho? Isto não pode ser desfeito.')) { st = S.reset(); rest = null; N.cancelRest(); rerender(); toast('Dados apagados'); }
+  async reset() {
+    if (await askApp('Apagar tudo?', 'Todos os treinos, rotinas e ajustes deste aparelho. Isto não pode ser desfeito.', { ok: 'Apagar tudo' })) { st = S.reset(); rest = null; N.cancelRest(); rerender(); toast('Dados apagados'); }
   },
 };
 
@@ -4393,7 +4636,7 @@ Object.assign(actions, RD.actions);
 Object.assign(actions, CR.actions);
 GPS.init({ st: () => st, save: () => S.save(), rerender: () => rerender(), toast, blip: (hi) => N.blip(hi), vibrate: () => N.vibrate() });
 Object.assign(actions, GPS.actions);
-RU.init({ st: () => st, toast, ic, fmt, esc, confirm: (m) => confirm(m), share: (o) => N.shareFile(o), rerender: () => rerender(), estilo: () => mapaEstilo(), qh });
+RU.init({ st: () => st, toast, ic, fmt, esc, ask: askApp, share: (o) => N.shareFile(o), rerender: () => rerender(), estilo: () => mapaEstilo(), qh });
 Object.assign(actions, RU.actions);
 // mapa do percurso em tela cheia (30/11/2026): zoom, satélite e o zoom que fica para o Compartilhar
 MV.init({ ic, esc, estilo: () => mapaEstilo(), guardaEstilo: (e) => { st.settings.mapaEstilo = e; S.save(); }, depois: () => rerender(),
@@ -4402,14 +4645,15 @@ actions['mapa-abrir'] = (b) => {
   const s = st.sessions.find((x) => x.id === b.dataset.id); const route = RT.get(b.dataset.id); if (!s || !route) return;
   MV.abrir(s.id, { titulo: s.name || 'Percurso', sub: `${fmt(Math.round((GX.distanceM(route) / 1000) * 100) / 100)} km · ${fdateTime(s.date)}` });
 };
-/* arrastar a foto do cume no Início troca o cume em uso (30/11/2026): na ordem da coleção, só os que a pessoa tem, do Básico ao último */
+/* arrastar a foto do cume no Início troca o cume em uso (30/11/2026): na ordem da coleção, só os que a pessoa tem, do Básico ao último;
+   depois dos cumes vêm as pedras do Wod que ela tem, na ordem da tabela (05/12/2026) */
 CMA.init({
   estado: () => {
     if (!/^#\/inicio\/?$/.test(location.hash || '#/inicio')) return null;
-    const col = COL.reparar(st.cumes); const sub = subidaNow();
-    return { keys: COL.TODOS.filter((k) => col.tem.includes(k)), cur: col.uso, html: (k) => `<div class="cfundo">${CU.palco(k)}</div>${sub ? CU.trilhaTopo(k, sub.W, sub.feitas) : ''}` };
+    const col = COL.reparar(st.cumes); const ped = PE.reparar(st.pedras); const sub = subidaNow();
+    return { keys: [...COL.TODOS.filter((k) => col.tem.includes(k)), ...PE.TODAS.filter((k) => ped.tem.includes(k))], cur: cumeEmUso(), html: (k) => `<div class="cfundo">${CU.palco(k)}</div>${sub ? CU.trilhaTopo(k, sub.W, sub.feitas) : ''}` };
   },
-  ir: (k) => { const c = COL.usar(COL.reparar(st.cumes), k); if (!c) return; st.cumes = c; S.save(); render(); },
+  ir: (k) => { const c = COL.usar(COL.reparar(st.cumes), k, PE.reparar(st.pedras).tem); if (!c) return; st.cumes = c; S.save(); render(); },
   anim: () => ANIM_ON,
   pronto: (el) => CU.topos(el),
 });
@@ -4418,6 +4662,22 @@ CRI.init({ st: () => st, save: () => S.save(), uid: () => S.uid(), go: (h) => { 
   showMine: () => { ui.rtab = 'mine'; persistUi(); if (location.hash.startsWith('#/rotinas')) render(); else location.hash = '#/rotinas'; },
   catalog: () => ({ exercises: EXERCISES, owned: st.settings.equipment, goal: st.body?.profile?.goal || 'hipertrofia', opts: buildOpts(buildDefaults()) }) });
 Object.assign(actions, CRI.actions); // 'new-wod' agora abre a escolha do tipo
+CLT.init({ st: () => st, save: () => S.save(), uid: () => S.uid(), openModal, closeModal, toast, abrir: (id) => { ui.rtab = 'mine'; ui.rOpen = id;
+  if (!rfiltra(rfilNow(), []).some((r) => r.id === id)) ui.rfil = ''; // com Favoritas ou uma pasta, a rotina nova não apareceria: volta para Todas
+  persistUi(); location.hash = '#/rotinas'; render();
+  setTimeout(() => $(`[data-rid="${id}"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 400); } }); // depois da rolagem guardada da aba (restoreScroll), o cartão aberto vem para a tela
+Object.assign(actions, CLT.actions); // Wods clássicos (js/classicostela.js)
+SOT.init({ st: () => st, save: () => S.save(), uid: () => S.uid(), openModal, closeModal, toast, abrir: (id) => { ui.rtab = 'mine'; ui.rOpen = id; // o mesmo abrir do CLT.init
+  if (!rfiltra(rfilNow(), []).some((r) => r.id === id)) ui.rfil = '';
+  persistUi(); location.hash = '#/rotinas'; render();
+  setTimeout(() => $(`[data-rid="${id}"]`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 400); },
+  nivel: () => levelOf().level, seed: () => Math.floor(Math.random() * 2147483646) + 1,
+  // Wod do dia: o XP aproximado sem a meta da semana; o Fazer agora começa pelo mesmo caminho do Iniciar, sem rotina (routineId null)
+  agora: () => Date.now(), xp: (r) => XA.xpAprox(entradasRotina(r), WOD.activeWod(r), st.sessions, { now: Date.now() }),
+  iniciar: (r) => startWorkout(r.name, null, entradasRotina(r), { wod: WOD.activeWod(r) }) });
+Object.assign(actions, SOT.actions); // Wod sorteado: a tela Sortear e o Wod do dia (js/sorteiotela.js)
+VT.init({ st: () => st, openModal });
+Object.assign(actions, VT.actions); // aba Vias de Nível e conquistas (js/viastela.js)
 RT.purge([...st.sessions.map((x) => x.id), ...(st.trash || []).map((x) => x.id), ...(st.active ? [st.active.id] : [])]); // rotas do GPS de treinos que não existem mais
 /**
  * Acerto único dos treinos excluídos antes da 1.0.17 (André, 30/11/2026: "Eu ganhei o cume VULCAO no treino que eu deletei, mas
@@ -4442,7 +4702,7 @@ function acertoApagados() {
   if (mudouCol) st.cumes = dev.col;
   for (const b of badges) delete st.badges[b.id];
   st.acertos = { ...(st.acertos || {}), apagados: Date.now() }; S.save();
-  const nome = (k) => CU.CENAS[k] || k; const itens = [
+  const nome = (k) => CU.nome(k); const itens = [
     t.cumes.length ? `o cume ${t.cumes.map(nome).join(', ')}` : '', t.anim.length ? `o movimento do ${t.anim.map(nome).join(', ')}` : '',
     badges.length ? `a badge ${badges.map((b) => b.nome).join(', ')}` : ''].filter(Boolean);
   return itens.length ? `Acerto: saiu ${itens.join(' e ')}, de treino excluído antes desta versão.` : '';
@@ -4452,9 +4712,9 @@ function acertoApagados() {
 TR.init({ st: () => st, save: () => S.save(), rerender: () => rerender(), toast, go: (h) => { if (location.hash === h) rerender(); else location.hash = h; }, openModal, closeModal, newEntry }); // já na tela: mudar o hash para o mesmo valor não redesenha
 Object.assign(actions, TR.actions);
 AR.init({ view, atual: swipeNow, anim: () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, antes: () => { skipEnter = true; } });
-SW.init({ st: () => st, save: () => S.save(), rerender: () => rerender(), toast, liveXP: (entries, en, si) => G.liveXP(entries, en, si),
+SW.init({ st: () => st, save: () => S.save(), rerender: () => rerender(), toast, liveXP: (entries, en, si) => G.liveXP(entries, en, si, st.active?.wod),
   closed: (en) => { if (st.active && !WOD.noBurst(st.active)) exerciseBurst(en, null); } });
-C.init({ st: () => st, skin: () => SK, save: () => S.save(), render: () => render(), rerender: () => rerender(), toast, go: (h) => { location.hash = h; }, share: (o) => openShare(o), levelFoot: () => levelFoot(), perfilMudou: () => usoSincronizar(),
+C.init({ ask: askApp, st: () => st, skin: () => SK, save: () => S.save(), render: () => render(), rerender: () => rerender(), toast, go: (h) => { location.hash = h; }, share: (o) => openShare(o), levelFoot: () => levelFoot(), perfilMudou: () => usoSincronizar(),
   pesoInicial: () => pesoCadastro ?? (SU.valida(st.subida) ? st.subida.resp.weight : null) });
 CAD.init({ esc, ic, marca, byId: BY_ID, musculos: MUSCLES, heat: (v) => heatColor(v), anim: (ex) => animBox(ex), whats: () => whatsBox(),
   thumb: (vista, cores, sexo, acab) => BT.thumbHtml(vista, cores, { ...BT.SETS[sexo === 'F' ? 'F' : 'M'], skin: acab || SK.id }),
@@ -4463,11 +4723,14 @@ Object.assign(actions, CAD.actions);
 
 /* ---------- eventos ---------- */
 
+$('#ask').addEventListener('close', () => { if (!$('#ask').open) askEnd(false); }); // fechou sem responder (Esc, fora, Voltar): vale como não
 $('#dlg').addEventListener('close', () => { if ($('#dlg').open) return; // o evento 'close' chega depois; se o popup já foi reaberto (ex.: Criar > Por músculos), não desmonta o corpo novo
   const back = shareCtx?.back; if (back) { shareCtx = null; openFinCard(back); return; } // saiu do compartilhar (concluiu, cancelou ou voltou): volta ao card de conclusão
   const fv = finVolta; finVolta = null;
   if (fv && fv.hash === location.hash && openFinCard(fv.id)) return; // fechou a janela da conquista (ou o compartilhar dela) sem sair da tela: volta ao card de conclusão
   if (genMode) { genMode = false; genSimple = false; B3.detach(); } if (fin3d) { fin3d = null; mount3d(); } });
+/** Toques que começam um treino (o aviso de "já tem um treino em andamento" vem antes). */
+const INICIA = new Set(['start-routine', 'livre-start', 'repeat-session', 'rec-workout', 'wd-fazer']);
 document.addEventListener('click', (e) => {
   const mz = e.target.closest('[data-muscle]');
   if (mz) {
@@ -4476,8 +4739,13 @@ document.addEventListener('click', (e) => {
   }
   const b = e.target.closest('[data-action]');
   if (b?.classList.contains('qh') && b.closest('summary')) e.preventDefault(); // o "?" no título de um card retrátil não abre nem fecha o card
-  if (b && !b.disabled && actions[b.dataset.action]) actions[b.dataset.action](b);
+  if (b && !b.disabled && actions[b.dataset.action]) {
+    const nome = b.dataset.action;
+    if (st.active && INICIA.has(nome)) trocarDeTreino(() => actions[nome](b)); // começar outro treino com um em andamento: pergunta e, aceitando, refaz o toque
+    else actions[nome](b);
+  }
   if (e.target === $('#dlg')) closeModal();
+  if (e.target === $('#ask')) askClose();
 });
 
 document.addEventListener('input', (e) => {
@@ -4522,6 +4790,7 @@ document.addEventListener('change', (e) => {
   }
   if (['w', 'r', 'rpe', 'p', 'km'].includes(f) && st.active) {
     const sets = st.active.entries[ei].sets;
+    const antes = sets[si][f]; const porRodada = f === 'r' && st.active.wod && WOD.kindOf(st.active.wod) === 'time'; // Wod por tempo: cada série é uma rodada (21-15-9)
     sets[si][f] = Number.isNaN(v) ? '' : v;
     const pinKg = st.active.entries[ei].pin;
     const syncW = (j) => { if (f === 'p' && pinKg) { sets[j].w = pinWeight(sets[j].p, pinKg); const wi = document.querySelector(`[data-f="w"][data-ei="${ei}"][data-si="${j}"]`); if (wi) wi.value = fmt(sets[j].w); } };
@@ -4529,7 +4798,7 @@ document.addEventListener('change', (e) => {
     if (f !== 'rpe') {
       // vale também para as séries seguintes deste exercício que ainda não foram concluídas
       for (let j = si + 1; j < sets.length; j++) {
-        if (sets[j].done) continue;
+        if (sets[j].done || (porRodada && sets[j].r !== antes)) continue; // reps de outra rodada ficam como estão
         sets[j][f] = sets[si][f];
         const inp = document.querySelector(`[data-f="${f}"][data-ei="${ei}"][data-si="${j}"]`);
         if (inp) inp.value = timeEx ? showR(BY_ID[st.active.entries[ei].ex], sets[j][f]) : fmt(sets[j][f]);
@@ -4656,6 +4925,7 @@ window.addEventListener('hashchange', (e) => {
   let old = '';
   try { old = new URL(e.oldURL).hash; ui.scroll[skey(old)] = window.scrollY; } catch { /* ok */ }
   ui.hash = hkey(location.hash); persistUi();
+  askClose(); // trocou de tela com a pergunta aberta: ela não vale mais
   render(); restoreScroll(old); badgeLanding();
 });
 setInterval(tick, 250);
@@ -4733,6 +5003,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault()); // iPhone:
 /* Voltar do celular (só no APK): o Capacitor não trata o botão Voltar e o Android fechava o app. O MainActivity chama
    window.academinhaBack(); true = o app tratou (fechou popup, voltou uma tela ou pediu o segundo toque), false = pode sair. */
 window.academinhaBack = () => {
+  if ($('#ask').open) { askClose(); return true; } // pergunta aberta por cima: o Voltar fecha só ela (vale como não)
   if (MV.fechar()) return true; // mapa do percurso em tela cheia
   if (SEL.closeIfOpen()) return true; // lista de escolha ou calendário aberto por cima: fecha só ele
   const d = $('#dlg'); if (d?.open) { d.close(); return true; }
@@ -4837,3 +5108,19 @@ N.aoTocarLembrete((rota) => {
   if (rota === '#/rotinas') { ui.rtab = 'week'; persistUi(); } // montar o treino de amanhã: abre na aba Semana (a agenda)
   if (location.hash === rota) rerender(); else location.hash = rota;
 });
+
+/** Abertura (index.html): fica parada no primeiro quadro enquanto o app monta. Aqui, no fim da partida, ela é solta: com as fontes e a foto
+ *  do cume prontas (com um teto de 600 ms) e os quadros já assentados, para a animação correr sem disputar o aparelho. */
+function liberaAbertura() {
+  const vai = window.__abertura; if (!vai) return;
+  const pronto = Promise.all([document.fonts?.ready, view.querySelector('.ctopo img')?.decode?.().catch(() => {})]);
+  Promise.race([pronto, new Promise((r) => setTimeout(r, 600))]).catch(() => {}).then(() => quadrosFirmes(vai));
+}
+/** Espera os quadros assentarem (8 seguidos sem buraco, com teto de 700 ms): logo depois de montar a tela o aparelho ainda está desenhando
+ *  e decodificando imagens, e soltar a animação ali ainda dava pulos no começo. */
+function quadrosFirmes(vai) {
+  const t0 = performance.now(); let ult = t0; let bons = 0;
+  const olha = (t) => { bons = t - ult < 34 ? bons + 1 : 0; ult = t; if (bons >= 8 || t - t0 > 700) vai(); else requestAnimationFrame(olha); };
+  requestAnimationFrame(olha);
+}
+liberaAbertura();

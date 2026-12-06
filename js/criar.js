@@ -40,13 +40,15 @@ export const HELP = {
   progressivo: 'Começa leve e vai apertando.',
   intervalado: 'Alterna esforço forte e descanso leve.',
   livre: 'Você faz do seu jeito e digita o tempo e/ou a distância durante o treino.',
+  classicos: 'Wods famosos prontos, em versão Scale e Rx.',
+  sortear: 'Monta um Wod novo com o que você tem.',
 };
 
-/** Cartão com ilustração; `action` + atributos de dados; `q` mostra o "?" com a ajuda da chave. */
-function tile({ key, label, sub = '', action, data = {}, tone = 'acc', i = 0, big = false, q = true, on = false }) {
+/** Cartão com ilustração; `action` + atributos de dados; `q` mostra o "?" com a ajuda da chave; `arte`: a ilustração, se não for a da chave. */
+function tile({ key, arte = key, label, sub = '', action, data = {}, tone = 'acc', i = 0, big = false, q = true, on = false }) {
   const attrs = Object.entries(data).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ');
   return `<div class="crtile ${big ? 'big' : ''} ${on ? 'on' : ''}" style="--i:${i}" data-tone="${tone}">
-    <button class="crbtn" type="button" data-action="${action}" ${attrs} aria-label="${esc(label)}">${art(key, 'crart')}<b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>
+    <button class="crbtn" type="button" data-action="${action}" ${attrs} aria-label="${esc(label)}">${art(arte, 'crart')}<b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>
     ${q && HELP[key] ? `<button class="crq" type="button" data-action="cr-help" data-k="${key}" aria-label="O que é ${esc(label)}?">?</button>` : ''}</div>`;
 }
 
@@ -80,7 +82,9 @@ export const TYPES = [
 
 export function typesHtml() {
   return `${head('Que tipo?', 'create-open')}
-    <div class="crgrid">${TYPES.map((t, i) => tile({ key: t.k, label: t.label, sub: t.sub, action: 'cr-type', data: { k: t.kind }, tone: t.tone, i, big: true })).join('')}</div>`;
+    <div class="crgrid">${TYPES.map((t, i) => tile({ key: t.k, label: t.label, sub: t.sub, action: 'cr-type', data: { k: t.kind }, tone: t.tone, i, big: true })).join('')}
+      ${tile({ key: 'classicos', arte: 'modelo', label: 'Clássicos', sub: 'Fran, Cindy…', action: 'cl-open', tone: 'wod', i: 4, big: true })}
+      ${tile({ key: 'sortear', arte: 'auto', label: 'Sortear', sub: 'Um Wod novo', action: 'so-open', tone: 'wod', i: 5, big: true })}</div>`;
 }
 
 const WOD_MAKE = { time: () => ({ name: 'Novo Wod', wod: WOD.makeWod() }), emom: () => ({ name: 'Novo EMOM', wod: EM.makeEmom() }), amrap: () => ({ name: 'Novo AMRAP', wod: AM.makeAmrap() }) };

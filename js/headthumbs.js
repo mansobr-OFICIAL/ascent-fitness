@@ -2,8 +2,8 @@
 // cabeça original do écorché; o rosto do usuário fica só no aparelho, então as vistas que mostram a cabeça (tronco e
 // corpo inteiro, de frente e de costas) são refeitas aqui, no aparelho, com o mesmo enquadramento, luz e acabamento, e
 // entram no lugar das prontas (bodythumb.js: setOverride + refreshThumbs). Também refaz as máscaras do pescoço e do
-// trapézio, que a pele nova cobre em parte. Nada é gravado: as imagens vivem na memória (blob:) enquanto o app está
-// aberto. Só para o corpo masculino (data/thumbs), o único com rosto.
+// trapézio, que a pele nova cobre em parte, e as das regiões dessas peças (js/regioes3d.js). Nada é gravado: as imagens
+// vivem na memória (blob:) enquanto o app está aberto. Só para o corpo masculino (data/thumbs), o único com rosto.
 import * as THREE from './vendor/three.module.min.js';
 import { BASE_COLOR, makeMaterial, setupRenderer, addLights } from './body3dlook.js';
 import { SKINS } from './progress.js';
@@ -11,6 +11,8 @@ import { VIEWS, SETS, setOverride, clearOverrides, setMissHook, refreshThumbs } 
 import { autoFit, placeHead, fitNeck, clipSlope, clipPlaneLocal, clampAdjust, bboxOf, vertexNormals, headPartIndices } from './headfit.js';
 import * as store from './headstore.js';
 import { PROFILE, onChange } from './head3d.js';
+import { REGIONS } from './regioes.js';
+import { pesosDaPeca } from './regioes3d.js';
 
 export const HEAD_VIEWS = ['fu', 'bu', 'ff', 'bf']; // as vistas em que a cabeça aparece
 const MASK_GROUPS = ['pescoco', 'trapezio']; // máscaras que mudam com a pele do pescoço
@@ -40,7 +42,7 @@ async function scene() {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, shaded); mesh.userData.g = p.g;
+    const mesh = new THREE.Mesh(geo, shaded); mesh.userData.g = p.g; mesh.userData.rw = pesosDaPeca('M', p.n, pos);
     meshes.push(mesh); body.add(mesh);
     let z = 0; for (let i = 2; i < pos.length; i += 3) z += pos[i] / p.v;
     parts.push({ g: p.g, c: [0, 0, z] });
@@ -62,7 +64,10 @@ async function scene() {
   renderer.localClippingEnabled = true;
   const headMesh = new THREE.Mesh(new THREE.BufferGeometry(), skinMat); headMesh.visible = false; headMesh.frustumCulled = false;
   body.add(headMesh);
-  S = { sc, pivot, body, meshes, shaded, clipped, skinMat, black, white, blackClip: black.clone(), whiteClip: white.clone(), env, renderer, headMesh, neck: new Float32Array(neck), size: [x1 - x0, z1 - z0] };
+  // regiões (js/regioes3d.js) das peças que a pele nova corta: as máscaras delas também são refeitas
+  const regs = new Set(); for (const m of meshes) if (m.userData.clip && m.userData.rw) m.userData.rw.ids.forEach((id) => regs.add(id));
+  const weighted = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  S = { regs: [...regs], weighted, weightedClip: weighted.clone(), sc, pivot, body, meshes, shaded, clipped, skinMat, black, white, blackClip: black.clone(), whiteClip: white.clone(), env, renderer, headMesh, neck: new Float32Array(neck), size: [x1 - x0, z1 - z0] };
   return S;
 }
 
@@ -95,7 +100,21 @@ function shot(cam, w, h) {
 }
 const blobUrl = (c, q) => new Promise((ok) => c.toBlob((b) => ok(b ? URL.createObjectURL(b) : null), 'image/webp', q));
 
-function dress(mode) { // mode: 'shade' | grupo da máscara
+const lin = (v) => new THREE.Color().setRGB(v, v, v, THREE.SRGBColorSpace).r; // peso direto na imagem, como em scripts/thumbs.html
+function dress(mode) { // mode: 'shade' | grupo da máscara | região da máscara (branco = peso da região no vértice)
+  if (REGIONS[mode]) {
+    for (const m of S.meshes) {
+      m.visible = !m.userData.hidden; const c = m.userData.clip;
+      const rw = m.userData.rw; const j = rw ? rw.ids.indexOf(mode) : -1;
+      if (j < 0) { m.material = c ? S.blackClip : S.black; continue; }
+      const k = rw.ids.length; const n = m.geometry.attributes.position.count; const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = lin(rw.w[i * k + j]);
+      m.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      m.material = c ? S.weightedClip : S.weighted;
+    }
+    S.headMesh.material = S.black;
+    return;
+  }
   for (const m of S.meshes) {
     m.visible = !m.userData.hidden;
     const c = m.userData.clip;
@@ -119,9 +138,10 @@ async function renderSkin(skin, masks, my) {
   }
   if (masks) {
     S.renderer.toneMapping = THREE.NoToneMapping;
-    for (const g of MASK_GROUPS) {
+    for (const g of [...MASK_GROUPS, ...S.regs]) {
       dress(g);
       for (const v of HEAD_VIEWS) {
+        if (REGIONS[g] && !SETS.M.thumbs[v]?.masks[g]) continue; // região que não aparece nesta vista
         const c = shot(frame(VIEWS[v]), VIEWS[v].w, VIEWS[v].h); const x = c.getContext('2d');
         const img = x.getImageData(0, 0, c.width, c.height); const d = img.data;
         for (let i = 0; i < d.length; i += 4) { const a = Math.round((d[i] * d[i + 3]) / 255); d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a; }
@@ -152,7 +172,7 @@ async function loadHead() {
   S.headMesh.visible = true;
   const cs = clipSlope(pos, fit.chinZ); // inclinado como a borda da pele (28/11/2026); refeito a cada foto, pois a vista de costas gira o corpo
   S.clipPl = new THREE.Plane(); S.clipS = cs;
-  for (const mat of [S.clipped, S.blackClip, S.whiteClip]) { mat.clippingPlanes = [S.clipPl]; mat.needsUpdate = true; }
+  for (const mat of [S.clipped, S.blackClip, S.whiteClip, S.weightedClip]) { mat.clippingPlanes = [S.clipPl]; mat.needsUpdate = true; }
   return { clipZ: cs.a };
 }
 

@@ -11,9 +11,11 @@
 //   { v: 1, tem: [cumes da pessoa], uso: o cume do Início, oferta: [as 3 opções em aberto] | null, vistos: [já oferecidos, do
 //     mais antigo ao mais recente], sobra: [o que sobrou da última oferta], anim: [comuns com movimento], topo: data do 1º cume,
 //     novo: [cumes do Premium que entraram e a pessoa ainda não viu] }
+// `uso` também pode ser uma PEDRA do Wod (id de js/pedras.js): reparar e devolver a mantêm; se a pessoa a tem, quem confere é o app (PE.imagem).
 // O que o histórico dá (treinos, semanas, sequência) não é gravado: sai dos treinos e da meta de cada semana, como na subida.
 import { weekStart, goalBonuses, XP_RULES } from './gamify.js';
 import { treinoCount } from './series.js';
+import { TODAS as PEDRAS } from './pedras.js';
 
 export const VERSAO = 1;
 /** Os 11 comuns, na ordem da coleção (o Básico vem desde o começo). */
@@ -37,7 +39,7 @@ export function reparar(c) {
   const tem = unicos(['basica', ...lista_(o.tem).filter((k) => TODOS.includes(k))]);
   const fora = (a) => unicos(lista_(a).filter((k) => ehComum(k) && !tem.includes(k)));
   const oferta = fora(o.oferta);
-  return { v: VERSAO, tem, uso: tem.includes(o.uso) ? o.uso : 'basica', oferta: oferta.length ? oferta : null, vistos: fora(o.vistos), sobra: fora(o.sobra),
+  return { v: VERSAO, tem, uso: tem.includes(o.uso) || PEDRAS.includes(o.uso) ? o.uso : 'basica', oferta: oferta.length ? oferta : null, vistos: fora(o.vistos), sobra: fora(o.sobra),
     anim: unicos(lista_(o.anim).filter((k) => ehComum(k) && tem.includes(k))), topo: Number.isFinite(+o.topo) && +o.topo > 0 ? +o.topo : 0,
     novo: unicos(lista_(o.novo).filter((k) => !ehComum(k) && tem.includes(k))) };
 }
@@ -123,7 +125,7 @@ export function devolver(col, g) {
   if (c.oferta && pendentes(c, g) <= 0) { c.oferta = null; tirou.oferta = true; }
   const sobra = c.anim.length - Math.min(+g.animacoes || 0, comunsDe(c).length);
   if (sobra > 0) { const fora = c.anim.slice(-sobra); c.anim = c.anim.slice(0, -sobra); tirou.anim.push(...fora); }
-  if (!c.tem.includes(c.uso)) c.uso = c.tem[c.tem.length - 1] || 'basica';
+  if (!c.tem.includes(c.uso) && !PEDRAS.includes(c.uso)) c.uso = c.tem[c.tem.length - 1] || 'basica';
   return { col: c, tirou };
 }
 
@@ -138,8 +140,8 @@ export const visto = (col, k) => (col.novo.includes(k) ? { ...col, novo: col.nov
 export const animado = (col, k) => col.tem.includes(k) && (!ehComum(k) || col.anim.includes(k));
 /** Dá movimento ao cume comum `k` (que a pessoa tem e ainda está parado). Devolve a coleção nova, ou null. */
 export const animar = (col, k) => (ehComum(k) && col.tem.includes(k) && !col.anim.includes(k) ? { ...col, anim: [...col.anim, k] } : null);
-/** Põe o cume `k` no Início (só o que a pessoa tem). Devolve a coleção nova, ou null. */
-export const usar = (col, k) => (col.tem.includes(k) ? { ...col, uso: k } : null);
+/** Põe o cume `k` no Início (só o que a pessoa tem; `pedrasTem` = as pedras do Wod que ela tem). Devolve a coleção nova, ou null. */
+export const usar = (col, k, pedrasTem = []) => (col.tem.includes(k) || pedrasTem.includes(k) ? { ...col, uso: k } : null);
 
 /** Os 15 cumes para a tela, na ordem: { k, premium (cume novo, só animado), tem, uso, anim, semanas (seguidas que o liberam; 0 nos comuns) }. */
 export const lista = (col) => TODOS.map((k) => ({ k, premium: !ehComum(k), tem: col.tem.includes(k), uso: col.uso === k, anim: animado(col, k), semanas: NOVOS.find((x) => x[0] === k)?.[1] || 0 }));

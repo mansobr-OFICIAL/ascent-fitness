@@ -76,10 +76,11 @@ function textoTreino(n, oque, nome, diaNome) {
 /**
  * O que agendar: [{ id, tipo: 'plano' | 'cume' | 'treino', title, body, at (ms) }], em ordem e só no futuro.
  * `goal` = meta semanal (número, ou função segunda-feira → meta daquela semana); `cumePend` = escolhas de cume por fazer;
+ * `pedraPend` = escolhas de pedra do Wod por fazer (comuns e Premium; 05/12/2026: usam o mesmo lembrete, a mesma chave e a mesma rota do cume);
  * `ativo` = há treino em andamento (conta como treinou hoje); `livre` = há treino livre montado, com exercícios, ainda não iniciado;
  * `cfg` = cfgDe(settings.avisos).
  */
-export function lembretes({ agenda, routines, sessions, goal = 4, cumePend = 0, ativo = false, livre = false, now = Date.now(), cfg = PADRAO }) {
+export function lembretes({ agenda, routines, sessions, goal = 4, cumePend = 0, pedraPend = 0, ativo = false, livre = false, now = Date.now(), cfg = PADRAO }) {
   const rot = routines || []; const ss = sessions || []; const hoje = zero(now); const out = [];
   const metaDe = (wk) => Math.max(1, +(typeof goal === 'function' ? goal(wk) : goal) || 1);
   const validos = new Map(); for (const s of ss) if (treinoCount(s) >= XP_RULES.minSets) { const k = weekStart(s.date); validos.set(k, (validos.get(k) || 0) + 1); }
@@ -107,11 +108,14 @@ export function lembretes({ agenda, routines, sessions, goal = 4, cumePend = 0, 
     }
   }
 
-  if (cfg.cume && cumePend > 0) {
+  const cp = Math.max(0, +cumePend || 0); const pp = Math.max(0, +pedraPend || 0);
+  if (cfg.cume && cp + pp > 0) {
     // o primeiro chega na próxima vez que a hora escolhida passar (hoje, se ainda não passou; senão amanhã), e mais dois dias seguidos
     const ini = as(hoje, cfg.dia) > now ? 0 : 1;
-    REGRAS.repete.forEach((_, i) => { const at = as(mais(hoje, ini + i), cfg.dia); out.push({ id: idDe('cume', at), tipo: 'cume', rota: ROTA.cume, at, title: 'Um cume espera a sua escolha',
-      body: cumePend > 1 ? `Você tem ${cumePend} escolhas de cume guardadas. Em cada uma, 1 entre 3.` : 'Você ganhou um cume novo. Escolha 1 entre 3.' }); });
+    const txt = !pp ? { title: 'Um cume espera a sua escolha', body: cp > 1 ? `Você tem ${cp} escolhas de cume guardadas. Em cada uma, 1 entre 3.` : 'Você ganhou um cume novo. Escolha 1 entre 3.' }
+      : !cp ? { title: 'Uma pedra espera a sua escolha', body: 'Você ganhou uma pedra nova. Escolha a sua.' }
+        : { title: 'Cume e pedra esperam a sua escolha', body: 'Você tem cume e pedra para escolher.' };
+    REGRAS.repete.forEach((_, i) => { const at = as(mais(hoje, ini + i), cfg.dia); out.push({ id: idDe('cume', at), tipo: 'cume', rota: ROTA.cume, at, ...txt }); });
   }
 
   if (cfg.treino) {

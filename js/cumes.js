@@ -12,14 +12,24 @@ export const CENAS = { basica: 'Básico', cumes: 'Cumes dourados', facetas: 'Fac
   cerejeira: 'Cerejeira', tempestade: 'Tempestade', lactea: 'Via Láctea', eclipse: 'Eclipse' };
 /** Semanas seguidas de treino em que o avatar muda de acabamento (regra de js/progress.js): [[id, nome, semana]]. */
 export const ACABAMENTOS = (() => { let n = 0; return SKIN_ORDER.filter((k) => SKINS[k].weeks > 0).map((k) => { n += SKINS[k].weeks; return [k, SKINS[k].nome, n]; }); })();
+/** As pedras famosas do Wod (id → nome), na ordem da tabela do desenho; fotos em data/pedras. */
+export const PEDRAS = { dedo: 'Dedo de Deus', riscada: 'Pedra Riscada', roraima: 'Monte Roraima', fitzroy: 'Fitz Roy', trango: 'Torres de Trango', trecime: 'Tre Cime', meteora: 'Meteora',
+  bau: 'Pedra do Baú', pao: 'Pão de Açúcar', capitan: 'El Capitan' };
 /** Onde fica o cume em cada foto (% da largura e da altura): é para lá que a trilha sobe. Medido em cada imagem. */
 export const CUME = { basica: [83, 29], cumes: [61.5, 6.2], facetas: [59.2, 4], alvorada: [54, 21], mapa: [60, 6], aurora: [68.4, 21.4], pixel: [65, 12], nevasca: [61.7, 7.6], nanquim: [70.2, 19.4], vulcao: [51.5, 27], brilho: [56, 8.5],
-  cerejeira: [60.8, 17.6], tempestade: [61.2, 6], lactea: [61.2, 5.6], eclipse: [61, 6] };
+  cerejeira: [60.8, 17.6], tempestade: [61.2, 6], lactea: [61.2, 5.6], eclipse: [61, 6],
+  // pedras do Wod (data/pedras), medidas nas fotos de 1920 x 1080
+  dedo: [64, 12.8], riscada: [62.5, 10.6], roraima: [58, 17.5], fitzroy: [64, 9.1], trango: [56.3, 8.3], trecime: [44, 14.1], meteora: [63.5, 17],
+  bau: [53.1, 11.3], pao: [58.9, 19.6], capitan: [38.5, 12] };
 /** A trilha nunca termina acima desta altura (% da foto): sobra margem para a bandeira, mesmo quando o cume da foto encosta no alto (pedido do André). */
 export const TETO = 9;
-const ok = (k) => (CENAS[k] ? k : 'basica');
+const ok = (k) => (CENAS[k] || PEDRAS[k] ? k : 'basica');
+/** A pedra do Wod com esse id? */
+export const ehPedra = (k) => Object.hasOwn(PEDRAS, k);
+/** Nome de um cume ou pedra; id desconhecido vira Básico. */
+export const nome = (k) => PEDRAS[ok(k)] || CENAS[ok(k)];
 /** Endereço da foto do cume (`mini`: a miniatura de 640 px). Cume desconhecido cai no Básico. */
-export const foto = (k, mini = false) => `data/cumes/${mini ? 'p/' : ''}${ok(k)}.webp`;
+export const foto = (k, mini = false) => `data/${ehPedra(k) ? 'pedras' : 'cumes'}/${mini ? 'p/' : ''}${ok(k)}.webp`;
 
 /**
  * Caminho da trilha numa caixa de `w` × `h` em que a foto ocupa a largura toda, presa ao alto: sai do pé, à esquerda, e chega

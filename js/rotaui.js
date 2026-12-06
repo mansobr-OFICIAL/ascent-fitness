@@ -5,7 +5,7 @@ import * as RT from './rotas.js';
 import * as GX from './gpx.js';
 import * as MP from './mapa.js';
 
-let ctx = null; // { st(), toast(msg), ic(nome), fmt(n), esc(txt), share({ name, mime, text, title }), rerender(), confirm(msg), estilo(), qh(titulo, texto) }
+let ctx = null; // { st(), toast(msg), ic(nome), fmt(n), esc(txt), share({ name, mime, text, title }), rerender(), ask(titulo, texto, botoes), estilo(), qh(titulo, texto) }
 export const init = (c) => { ctx = c; };
 
 /** Cartão "Rota do GPS" do resumo de uma sessão salva (vazio se o treino não tem rota gravada). */
@@ -30,8 +30,8 @@ export const actions = {
       if (r === 'downloaded') ctx.toast('Arquivo GPX baixado.');
     } catch (e) { ctx.toast(`Não foi possível exportar: ${e?.message || 'erro'}`); }
   },
-  'route-del'(b) {
-    if (!ctx.confirm('Apagar a rota deste treino? O treino e os km continuam salvos; só os pontos do GPS saem do aparelho.')) return;
+  async 'route-del'(b) {
+    if (!(await ctx.ask('Apagar a rota?', 'O treino e os km continuam salvos; só os pontos do GPS saem do aparelho.', { ok: 'Apagar rota' }))) return;
     RT.remove(b.dataset.id); ctx.toast('Rota apagada.'); ctx.rerender();
   },
 };

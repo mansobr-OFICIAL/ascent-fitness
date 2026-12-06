@@ -3,6 +3,7 @@
 // modo de fazer": mesmo músculo principal, mesma mecânica (composto ou isolado), mesma família de movimento (agachamento, supino,
 // remada...) e, de preferência, outro equipamento. Funções puras, sem tela e sem estado.
 import { EXERCISES } from './data.js';
+import { mesmaParte } from './regioes.js';
 
 /** Equipamento do exercício, nas chaves do plano: barra, halter, polia, maq, corpo ou outro (kettlebell, elástico, bola...). */
 export function eqDe(e) {
@@ -27,12 +28,16 @@ const ESTAVEL = /\bplanks?\b|\bbridges?\b|dead bug|pallof|roll[- ]?out|hollow|bi
 export const estabiliza = (e) => ESTAVEL.test(e?.en || '');
 export const umLado = (e) => UM_LADO.test(e?.en || '');
 const FORCA = ['strength', 'powerlifting'];
+// mesma parte do músculo (etapa 5 das regiões, 05/12/2026): vale mais que outro equipamento e o nível, para o supino inclinado
+// trocar primeiro por outro de peito superior; exercício sem dado de região não ganha nem perde
+const PESO_PARTE = 4;
 
 /**
  * Até `n` exercícios parecidos com `ex`, do mais parecido ao menos: [{ e, eq, outroEq }].
  * opts: `lugar` (gym, predio, casa, corpo), `evita` (ids que a pessoa pediu para não sugerir), `fora` (ids que já estão no treino),
  * `outroEquip` (true = só com equipamento diferente: "não tenho essa máquina"), `preferidos` (ids do catálogo do plano, que ganham
  * um ponto e meio por já terem carga de começo), `lista` (catálogo; o do app por padrão).
+ * Mesmo foco na parte do músculo (regioes.js, mesmaParte) vale até 4 pontos (etapa 5 das regiões, 05/12/2026).
  * O músculo principal nunca muda. Se faltar opção, afrouxam, nesta ordem: a mecânica, a categoria e, por último, o tipo (por tempo
  * ou por repetições). Esse último degrau é o da prancha, o único exercício de força por tempo do catálogo: ela troca primeiro por
  * outro de estabilização (ponte lateral, dead bug, Pallof press...) e depois por qualquer abdominal (pedido do André, 24/11/2026).
@@ -46,7 +51,8 @@ export function similares(ex, { lugar = 'gym', evita = [], fora = [], outroEquip
   const serve = (e) => !pula.has(e.id) && e.primary === ex.primary && !e.cardio && e.cat !== 'stretching' && tem.includes(eqDe(e)) && (!outroEquip || eqDe(e) !== eqx);
   // outro equipamento vale dois pontos quando o tipo é o mesmo; na troca que muda o tipo (a da prancha) o equipamento não pesa
   const nota = (e) => familias(e).filter((f) => fx.includes(f)).length * 3 + (eqDe(e) !== eqx && mesmoTipo(e) ? 2 : 0) + (e.level === 'beginner' ? 1 : e.level === 'expert' ? -2 : 0)
-    + (e.secondary || []).filter((m) => sx.has(m)).length * 0.5 + (pref.has(e.id) ? 1.5 : 0) - (!umLado && UM_LADO.test(e.en || '') ? 1.5 : 0) + (firme && estabiliza(e) ? 4 : 0);
+    + (e.secondary || []).filter((m) => sx.has(m)).length * 0.5 + (pref.has(e.id) ? 1.5 : 0) - (!umLado && UM_LADO.test(e.en || '') ? 1.5 : 0) + (firme && estabiliza(e) ? 4 : 0)
+    + mesmaParte(ex, e) * PESO_PARTE;
   const base = lista.filter(serve); const out = []; const ja = new Set();
   const degraus = [(e) => mesmoTipo(e) && FORCA.includes(e.cat) && e.mechanic === ex.mechanic, (e) => mesmoTipo(e) && FORCA.includes(e.cat), (e) => mesmoTipo(e), (e) => FORCA.includes(e.cat), () => true];
   for (const cabe of degraus) {

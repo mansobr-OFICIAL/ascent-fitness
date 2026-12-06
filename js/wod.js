@@ -2,13 +2,15 @@
 // e o descanso só começa quando o último exercício da rodada termina. Tudo é configurável ao criar o Wod.
 //
 // Como se guarda (sem mudar o esquema de dados): é uma rotina comum com o campo opcional `wod: { rounds, rest }`.
-// Cada item tem `sets = rounds`, reps em `min = max` e a carga em `plan[0].w`. No treino em andamento, `active.wod`
+// Cada item tem `sets = rounds`, reps em `min = max` e a carga em `plan[0].w`; no Por tempo com reps por rodada (21-15-9), o `plan`
+// tem uma entrada por rodada (`plan[k].r`, mesma carga) e `min = max` = reps da primeira (js/wodreps.js). No treino em andamento, `active.wod`
 // guarda a rodada exibida e cada exercício tem uma série por rodada; assim o histórico, o XP e os recordes funcionam
 // como em qualquer treino. O EMOM (js/emom.js) é um Wod com `kind: 'emom'` (intervalos cronometrados) e o AMRAP
 // (js/amrap.js) é um Wod com `kind: 'amrap'` (tempo fixo, o máximo de rodadas). O placar (melhor tempo, recorde, comparação
 // com a última vez) está em js/placar.js e é recalculado das sessões salvas. O Cardio (js/cardio.js) é um Wod com
 // `kind: 'cardio'`: blocos de corrida, bike etc. com meta de tempo, de distância ou livre, sem rodadas nem relógio do Wod.
 import * as SJ from './saltos.js';
+import * as WR from './wodreps.js';
 import { BY_ID, MUSCLES } from './data.js';
 import * as EM from './emom.js';
 import * as AM from './amrap.js';
@@ -16,6 +18,7 @@ import * as CD from './cardio.js';
 import * as PC from './placarcardio.js';
 import { art } from './ilustra.js';
 import * as PL from './placar.js';
+import * as SO from './sorteio.js';
 import * as CR from './cronometro.js';
 import * as SEL from './seletor.js';
 
@@ -59,8 +62,14 @@ export const roundDone = (entries, si) => entries.length > 0 && entries.every((e
 /** Quantas rodadas estão completas. */
 export const roundsDone = (entries, rounds) => Array.from({ length: rounds }, (_, i) => i).filter((i) => roundDone(entries, i)).length;
 
-/** Resumo do item na lista de exercícios da rotina ("20 min" no cardio; segundos ou reps nos outros). */
-export const itemText = (wod, it, ex) => (CD.isCardio(wod) ? CD.itemText(it) : ex?.time ? mmss(it.min) : `${it.min} reps`);
+/** Resumo do item na lista de exercícios da rotina ("20 min" no cardio; segundos ou reps nos outros).
+ * `dist` (só no clássico): corrida e remo com km no plano mostram a distância oficial ("1,6 km"), não o tempo estimado. */
+export const itemText = (wod, it, ex, dist = false) => {
+  if (CD.isCardio(wod)) return CD.itemText(it);
+  const km = +it.plan?.[0]?.km; if (dist && ex?.km && km > 0) return `${String(Math.round(km * 100) / 100).replace('.', ',')} km`;
+  if (kindOf(wod) !== 'time') return ex?.time ? mmss(it.min) : `${it.min} reps`;
+  return ex?.time ? WR.texto(it, wod.rounds, mmss) : `${WR.texto(it, wod.rounds)} reps`;
+};
 
 /** Número de rodadas (ou de intervalos, no EMOM) para o resumo da rotina. */
 export const unitsText = (wod, n) => (CD.isCardio(wod) ? `${n}` : AM.isAmrap(wod) ? `${Math.round(wod.duration / 60)}` : wod.kind === 'emom' ? EM.unitsText(wod, n) : `${wod.rounds}`);
@@ -78,9 +87,14 @@ export const estimateMin = (items, wod) => {
   if (EM.isEmom(wod)) return EM.estimateMin(items, wod);
   if (CD.isCardio(wod)) return CD.estimateMin(items);
   if (AM.isAmrap(wod)) return AM.estimateMin(wod);
-  const work = wod.limit > 0 ? wod.limit : items.reduce((a, i) => a + (BY_ID[i.ex]?.time ? Math.max(20, +i.min || 30) : 45), 0);
-  return Math.round(((work + wod.rest) * wod.rounds) / 60);
+  if (wod.limit > 0) return Math.round(((wod.limit + wod.rest) * wod.rounds) / 60);
+  let total = 0;
+  for (let k = 0; k < wod.rounds; k++) total += items.reduce((a, i) => a + (BY_ID[i.ex]?.time ? Math.max(20, WR.lista(i, wod.rounds)[k] || 30) : 45), 0) + wod.rest;
+  return Math.round(total / 60);
 };
+
+/** Duração estimada do cartão da rotina: no clássico Por tempo fiel ao catálogo, o limite de cima da meta (sem meta, null); nas outras, estimateMin. */
+export const estimateRoutine = (r, items) => { const m = PL.metaMax(r); return m === undefined ? estimateMin(items, r.wod) : m === null ? null : Math.round(m / 60); };
 
 /* ---------- relógio do Wod (por tempo) ----------
  * O botão Valendo guarda `a.wod.clock = { t0, ends: [], starts: [0] }`. `t0` é o tempo de treino (já sem as pausas) em que o
@@ -199,16 +213,20 @@ export function valendo(a) {
   show();
 }
 
+/** Reps de cada rodada do item: no Por tempo vêm do plano (21-15-9); nos outros tipos, o mesmo valor em todas. */
+export const repsDe = (wod, it) => (kindOf(wod) === 'time' ? WR.lista(it, wod.rounds) : Array.from({ length: wod.rounds }, () => +it.min || 10));
+
 /** Entradas do treino a partir da rotina Wod. Carga em branco usa a sugestão do histórico (ou 0). */
 export function entriesFor(r) {
   if (CD.isCardio(r.wod)) return CD.entriesFor(r, ctx.newEntry);
   const { rounds } = r.wod;
   return r.items.filter((i) => BY_ID[i.ex]).map((it) => {
-    const reps = +it.min || 10; const w = it.plan?.[0]?.w; const km = +it.plan?.[0]?.km;
+    const lista = repsDe(r.wod, it); const reps = lista[0]; const w = it.plan?.[0]?.w; const km = +it.plan?.[0]?.km;
     const hasW = w !== '' && w != null && !Number.isNaN(+w);
     const kmOk = BY_ID[it.ex]?.km && km > 0;
     const en = ctx.newEntry(it.ex, rounds, reps, reps, hasW || kmOk ? [{ w: hasW ? +w : 0, r: reps, ...(kmOk ? { km } : {}) }] : null);
-    for (const s of en.sets) { s.r = reps; if (s.w === '' || s.w == null) s.w = 0; }
+    en.sets.forEach((s, k) => { s.r = lista[k]; if (s.w === '' || s.w == null) s.w = 0; if (it.plan?.[Math.min(k, it.plan.length - 1)]?.dup === true) s.dup = true; });
+    en.min = Math.min(...lista); en.max = Math.max(...lista);
     return en;
   });
 }
@@ -223,17 +241,49 @@ function emomSummary(r) {
   return `${T} intervalo${T === 1 ? '' : 's'} de ${EM.fmtSec(w.interval)} = ${EM.fmtSec(T * w.interval)} no total.${warn}`;
 }
 
+/** Itens com os campos de reps por rodada abertos pelo usuário (só estado de tela, não é salvo). */
+const rrOpen = new Set();
+/** O item pode ter reps por rodada: só no Por tempo com 2 rodadas ou mais. */
+const rrOk = (w) => kindOf(w) === 'time' && w.rounds >= 2;
+/** Os campos R1..Rn aparecem: o usuário abriu ou as reps já variam. */
+const rrAberto = (w, it) => rrOk(w) && (rrOpen.has(it) || WR.varia(it, w.rounds));
+
+const unitOf = (it) => (BY_ID[it.ex]?.time ? 'Segundos' : 'Reps');
+/** Campo único de reps (ou segundos) do item. */
+const repsField = (r, it, i) => `<label>${unitOf(it)}<input class="num" inputmode="numeric" data-f="wod-r" data-id="${r.id}" data-i="${i}" value="${it.min}"></label>`;
+/** Link "Reps por rodada" e, se aberto, os campos R1..Rn ('' fora do Por tempo com 2+ rodadas). */
+const rrHtml = (r, it, i) => {
+  const w = r.wod; if (!rrOk(w)) return ''; const aberto = rrAberto(w, it);
+  return `<button class="linkbtn wrr" type="button" data-action="wod-rr" data-id="${r.id}" data-i="${i}" aria-expanded="${aberto}">${unitOf(it)} por rodada</button>
+        ${aberto ? `<div class="rrgrid">${WR.lista(it, w.rounds).map((n, k) => `<label>R${k + 1}<input class="num" inputmode="numeric" data-f="wod-rr" data-id="${r.id}" data-i="${i}" data-k="${k}" value="${n}"></label>`).join('')}</div>` : ''}`;
+};
+
+/** O número de rodadas passou por 1 (de 1 para 2+ ou ao contrário): põe ou tira o link em cada cartão, sem refazer a tela
+ * (assim o campo de rodadas e o campo seguinte não são trocados nem perdem o foco). */
+function rrPatch(r) {
+  if (typeof document === 'undefined') return;
+  r.items.forEach((it, i) => {
+    const card = document.querySelector(`[data-action="r-del"][data-id="${r.id}"][data-i="${i}"]`)?.closest('.sortrow');
+    const box = card?.querySelector(':scope > .rgrid'); if (!box) return;
+    card.querySelectorAll(':scope > .wrr, :scope > .rrgrid').forEach((n) => n.remove());
+    if (!box.querySelector('[data-f="wod-r"]')) box.insertAdjacentHTML('afterbegin', repsField(r, it, i));
+    box.insertAdjacentHTML('afterend', rrHtml(r, it, i));
+  });
+}
+
 export function editor(r) {
   const { esc, ic, thumb, fmt, GRIP } = ctx; const w = r.wod;
   const items = r.items.map((it, i) => {
-    const ex = BY_ID[it.ex]; const unit = ex?.time ? 'Segundos' : 'Reps';
+    const ex = BY_ID[it.ex]; const aberto = rrAberto(w, it);
+    const rr = rrHtml(r, it, i);
     return `<section class="card sortrow"><div class="row">${ex ? thumb(ex) : ''}<b class="grow">${esc(ex?.nome || it.ex)}</b>
       <div class="row gap"><span class="grip" role="button" aria-label="Arrastar para reordenar">${GRIP}</span>
       <button class="icon" data-action="r-del" data-id="${r.id}" data-i="${i}" aria-label="Remover">${ic('x')}</button></div></div>
       ${CD.isCardio(w) ? CD.fieldsHtml(r, it, i) : `<div class="rgrid two">
-        <label>${unit}<input class="num" inputmode="numeric" data-f="wod-r" data-id="${r.id}" data-i="${i}" value="${it.min}"></label>
+        ${aberto ? '' : repsField(r, it, i)}
         ${ex?.km ? `<label>Distância (km)<input class="num" inputmode="decimal" data-f="wod-km" data-id="${r.id}" data-i="${i}" value="${fmt(it.plan?.[0]?.km)}" placeholder="opcional"></label>`
-          : `<label>Carga (kg)<input class="num" inputmode="decimal" data-f="wod-w" data-id="${r.id}" data-i="${i}" value="${fmt(it.plan?.[0]?.w)}" placeholder="do histórico"></label>`}</div>`}</section>`;
+          : `<label>Carga (kg)<input class="num" inputmode="decimal" data-f="wod-w" data-id="${r.id}" data-i="${i}" value="${fmt(it.plan?.[0]?.w)}" placeholder="do histórico"></label>`}</div>
+        ${rr}`}</section>`;
   }).join('');
   const emom = EM.isEmom(w); const amrap = AM.isAmrap(w); const cardio = CD.isCardio(w); const kind = kindOf(w);
   const sel = (f, cur, opts, title) => SEL.lista({ attrs: `data-f="${f}" data-id="${r.id}"`, options: opts, value: cur, title, cls: 'wselw' });
@@ -272,6 +322,7 @@ export function onInput(t, v) {
   if (f === 'wod-kind') { // troca o tipo: por tempo, EMOM, AMRAP ou Cardio (refaz a tela do editor)
     const to = KINDS.some(([k]) => k === t.value) ? t.value : 'time'; const from = kindOf(r.wod); if (to === from) return;
     const prev = r.wod.rounds;
+    if (from === 'time') r.items.forEach((it) => WR.ajusta(it, 1)); // reps por rodada só existem no Por tempo: volta a um valor só (o da rodada 1)
     if (from === 'cardio') r.items.forEach((it) => CD.release(it));
     if (to === 'cardio') { r.wod = CD.makeCardio(); r.items.forEach((it) => CD.adopt(it)); ctx.save(); ctx.rerender(); return; }
     if (to === 'amrap') r.wod = AM.makeAmrap(AM.DEFAULTS.minutes);
@@ -288,9 +339,16 @@ export function onInput(t, v) {
   if (f === 'wod-style') { r.wod.style = t.value === 'alt' ? 'alt' : 'all'; ctx.save(); ctx.rerender(); return; }
   if (f === 'wod-interval') { r.wod.interval = EM.clampInterval(v); ctx.save(); ctx.rerender(); return; }
   if (f === 'wod-rounds') {
+    const tinha = r.items.some((it) => rrAberto(r.wod, it)); const ok = rrOk(r.wod);
     r.wod.rounds = EM.isEmom(r.wod) ? EM.clampRounds(v, r.wod.rounds) : clamp(v, LIMITS.rounds, DEFAULTS.rounds);
     for (const it of r.items) it.sets = r.wod.rounds;
     if (EM.isEmom(r.wod)) { ctx.save(); ctx.rerender(); return; }
+    if (kindOf(r.wod) === 'time') {
+      r.items.forEach((it) => WR.ajusta(it, r.wod.rounds));
+      if (r.wod.rounds < 2) r.items.forEach((it) => rrOpen.delete(it)); // 1 rodada: tudo fechado (volta fechado com 2+)
+      if (ok !== rrOk(r.wod)) rrPatch(r); // passou por 1: o link aparece ou some só nos cartões
+      else if (tinha) { ctx.save(); ctx.rerender(); return; } // os campos R1..Rn mudam de número
+    }
   } else if (f === 'wod-rest') {
     r.wod.rest = clamp(v, LIMITS.rest, DEFAULTS.rest);
   } else if (f === 'wod-limit') {
@@ -299,12 +357,15 @@ export function onInput(t, v) {
   } else {
     const it = r.items[+t.dataset.i]; if (!it) return;
     it.plan = it.plan?.length ? it.plan : [{ w: '', r: it.min }];
-    if (f === 'wod-r') { const n = clamp(v, LIMITS.reps, 10); it.min = it.max = n; it.plan[0].r = n; }
-    else if (f === 'wod-w') it.plan[0].w = Number.isNaN(v) || v < 0 ? '' : v;
-    else if (f === 'wod-km') it.plan[0].km = Number.isNaN(v) || v <= 0 ? '' : v;
+    if (f === 'wod-r') WR.todas(it, clamp(v, LIMITS.reps, 10));
+    else if (f === 'wod-rr') { // reps de uma rodada: o plano abre em uma entrada por rodada (ou volta a uma só, se ficou tudo igual)
+      const k = +t.dataset.k; if (!rrOk(r.wod) || !(k >= 0 && k < r.wod.rounds)) return;
+      WR.define(it, r.wod.rounds, k, clamp(v, LIMITS.reps, WR.lista(it, r.wod.rounds)[k])); rrOpen.add(it);
+    } else if (f === 'wod-w') WR.carga(it, 'w', Number.isNaN(v) || v < 0 ? '' : v);
+    else if (f === 'wod-km') WR.carga(it, 'km', Number.isNaN(v) || v <= 0 ? '' : v);
   }
   ctx.save();
-  if (['wod-r', 'wod-rounds', 'wod-rest'].includes(f)) refreshBoard(r); // a configuração mudou: o placar do editor muda junto, sem refazer a tela
+  if (['wod-r', 'wod-rr', 'wod-rounds', 'wod-rest'].includes(f)) refreshBoard(r); // a configuração mudou: o placar do editor muda junto, sem refazer a tela
 }
 
 /** Troca o cartão do placar no editor pelo do Wod como ele está agora. */
@@ -382,13 +443,18 @@ export function afterDone(a, si, ei = null) {
   } else { const t = totalSec(a); ctx.toast(t != null ? `Wod completo em ${mmss(t)}! Toque em Finalizar.` : 'Wod completo! Toque em Finalizar.'); }
 }
 
-/** Campos que o treino salva na sessão (tempo/placar do tipo + assinatura para o placar, quando o Valendo foi usado). */
-export const sessionData = (a) => ({ ...sessionTime(a), ...(a.wod?.clock ? { sig: PL.sigOfTraining(a, ctx.st()?.routines || []) } : {}) });
+/** Wod do treino em andamento a partir da rotina; leva a versão do clássico (cl) quando a rotina tem e, fora do Cardio, `xp: 2` (XP do Wod de 04/12/2026). */
+export const activeWod = (r) => ({ ...r.wod, round: 0, ...(PL.clOf(r) ? { cl: PL.clOf(r) } : {}), ...(kindOf(r.wod) !== 'cardio' ? { xp: 2 } : {}), ...(SO.carimbo(r.wodDia) || {}) }); // Wod do dia, 04/12/2026: identidade estável em todos os aparelhos
+
+/** Campos que o treino salva na sessão (tempo/placar do tipo + assinatura para o placar, quando o Valendo foi usado; `xp: 2` quando o treino começou com ele). */
+export const sessionData = (a) => ({ ...sessionTime(a), ...(a.wod?.cl ? { cl: a.wod.cl } : {}), ...(a.wod?.clock ? { sig: PL.sigOfTraining(a, ctx.st()?.routines || []) } : {}), ...(a.wod?.xp === 2 ? { xp: 2 } : {}), ...(SO.carimbo(a.wod) || {}) }); // Wod do dia: o carimbo vai junto, com ou sem Valendo
 
 /** HTML do resultado do Wod numa sessão salva: tempo ou placar e a comparação com as execuções anteriores. */
 export const resultHtml = (sess, sessions) => (sess?.wod ? `${PL.resultHtml(sess, sessions, timeText(sess.wod) ? ctx.esc(timeText(sess.wod)) : '')}${CD.isCardio(sess.wod) ? PC.resultHtml(sess, sessions) : ''}` : '');
 /** Sessões com recorde do Wod (para o XP): ver PL.recordSessions. */
 export const recordSessions = (sessions) => PL.recordSessions(sessions);
+/** Carimbos do fim do treino (meta e via): ver PL.carimbos. */
+export const carimbos = (sess, sessions, sexo) => PL.carimbos(sess, sessions, sexo);
 /** Linha curta da rotina ("Recorde 11:50 · Última 12:30 · 4 vezes"), ou ''. */
 export const boardMini = (r, sessions) => (r?.wod ? PL.miniText(r, sessions) : '');
 
@@ -406,6 +472,13 @@ export const actions = {
     ctx.closeModal();
     const r = { id: ctx.uid(), name: 'Novo Wod', items: [], wod: makeWod() };
     ctx.st().routines.push(r); ctx.save(); ctx.go(`#/rotina/${r.id}`);
+  },
+  /** Link "Reps por rodada" do editor: abre os campos R1..Rn; fecha só com as reps todas iguais. */
+  'wod-rr'(b) {
+    const r = ctx.st().routines.find((x) => x.id === b.dataset.id); const it = r?.items[+b.dataset.i]; if (!it || !rrOk(r.wod)) return;
+    if (WR.varia(it, r.wod.rounds)) { ctx.toast('Deixe todas iguais para voltar a um campo só.'); return; }
+    if (rrOpen.has(it)) rrOpen.delete(it); else rrOpen.add(it);
+    ctx.rerender();
   },
   'wod-valendo'() { const a = ctx.st().active; if (a?.wod) valendo(a); },
   'wod-go'(b) {

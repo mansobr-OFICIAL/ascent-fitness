@@ -5,6 +5,8 @@ import * as THREE from './vendor/three.module.min.js';
 import { segmentOf } from './avatar.js';
 import { BASE_COLOR, makeMaterial, setupRenderer, addLights } from './body3dlook.js';
 import { SKINS } from './progress.js';
+import { REGIONS, REGIONS_OF } from './regioes.js';
+import { pesosDaPeca } from './regioes3d.js';
 
 const BASE = BASE_COLOR; // cor inicial; a cor de base em uso vem do acabamento (S.skin.base)
 const OUTRO = BASE_COLOR;
@@ -41,6 +43,9 @@ async function loadModel(key) {
     const mesh = new THREE.Mesh(geo, matOf(p.g));
     mesh.userData.g = p.g;
     mesh.userData.s = p.s;
+    mesh.userData.n = p.n;
+    mesh.userData.rw = pesosDaPeca(key, p.n, pos); // regiões da peça (peito superior...), calculadas na forma original
+    if (mesh.userData.rw) RW_GROUPS.add(p.g);
     meshes.push(mesh);
     body.add(mesh);
   }
@@ -291,19 +296,79 @@ export function setColors(map) {
 /* ---------- fase 2: acabamento, brilho, aura e pulso (só material e luz; a geometria não muda) ---------- */
 
 // Aplica acabamento, cores de dados (calor, recuperação) e brilho por volume em todos os materiais.
+// Com alguma cor de região no mapa (js/regioes.js: 'peito-sup', 'ombro-lat'...), peito, costas, ombros e trapézio pintam por
+// vértice (paintRegions); só com cores de grupo, cada grupo tem uma cor só, como sempre.
+const REG_GROUPS = new Set(Object.keys(REGIONS_OF));
+// Grupos com alguma peça pintada por região de outro grupo (no masculino, o glúteo médio está no grupo abdutores e o vasto
+// medial no adutores): também pintam por vértice, e as peças sem região deles levam a cor do grupo, como antes.
+const RW_GROUPS = new Set();
+const porVertice = (g) => REG_GROUPS.has(g) || RW_GROUPS.has(g);
 function paint() {
   const { THREE, skin } = S;
+  const regOn = !!S.colors && Object.keys(S.colors).some((k) => REGIONS[k] && S.colors[k]);
   for (const [g, m] of S.mats) {
     let c = new THREE.Color(skin.base);
     const v = S.colors?.[g]; const gl = S.glow?.[g];
     if (v) { try { c = new THREE.Color(v); } catch { /* cor inválida: mantém a base */ } } else if (gl) c = new THREE.Color(gl.color);
+    const vc = regOn && porVertice(g);
+    if (m.vertexColors !== vc) { m.vertexColors = vc; m.needsUpdate = true; }
+    if (vc) c = new THREE.Color(0xffffff); // a cor vem dos vértices
     m.color.copy(c);
     m.metalness = skin.metal; m.roughness = skin.rough; // tudo brilhante como a pele (pedido do usuário)
     if (gl?.emit) { m.emissive.set(gl.color); m.emissiveIntensity = gl.emit; } else { m.emissive.set(0x000000); m.emissiveIntensity = 0; }
   }
   S.env.color.set(skin.env?.[0] || '#ffffff'); S.env.intensity = skin.env?.[1] || 0;
+  if (regOn) paintRegions();
   request();
 }
+
+// Cor por vértice das peças de peito, costas, ombros e trapézio: mistura das cores das regiões pelos pesos da peça. Região
+// sem cor no mapa: se o grupo dela tem outra região no mapa, fica na base (aquela parte não trabalhou); se o grupo não
+// tem nenhuma, leva a cor do grupo.
+function paintRegions() {
+  const { THREE, skin } = S; const cols = S.colors;
+  const base = (g) => new THREE.Color(S.glow?.[g]?.color || skin.base);
+  const cor = (v, g) => { try { return new THREE.Color(v); } catch { return base(g); } };
+  const grupo = (g) => (cols[g] ? cor(cols[g], g) : base(g));
+  const cache = {};
+  const regiao = (id) => {
+    if (cache[id]) return cache[id];
+    const g = REGIONS[id].g;
+    const c = cols[id] ? cor(cols[id], g) : REGIONS_OF[g].some((r) => cols[r]) ? base(g) : grupo(g);
+    return (cache[id] = c);
+  };
+  for (const mesh of S.meshes) {
+    if (!porVertice(mesh.userData.g)) continue;
+    const geo = mesh.geometry; const nv = geo.attributes.position.count;
+    let attr = geo.attributes.color;
+    if (!attr || attr.count !== nv) { attr = new THREE.BufferAttribute(new Float32Array(nv * 3), 3); geo.setAttribute('color', attr); }
+    const a = attr.array; const rw = mesh.userData.rw;
+    if (!rw) { const c = grupo(mesh.userData.g); for (let v = 0; v < nv; v++) { a[v * 3] = c.r; a[v * 3 + 1] = c.g; a[v * 3 + 2] = c.b; } } else {
+      const k = rw.ids.length; const cs = rw.ids.map(regiao);
+      for (let v = 0; v < nv; v++) {
+        let r = 0; let gg = 0; let b = 0;
+        for (let j = 0; j < k; j++) { const w = rw.w[v * k + j]; r += cs[j].r * w; gg += cs[j].g * w; b += cs[j].b * w; }
+        a[v * 3] = r; a[v * 3 + 1] = gg; a[v * 3 + 2] = b;
+      }
+    }
+    attr.needsUpdate = true;
+  }
+}
+
+/** Para os testes: cor média (r, g, b) dos vértices da peça `nome` em que a região `id` pesa mais de 0,9; null se a peça não
+ *  está pintando por vértice agora. */
+export function regionColorOf(nome, id) {
+  const mesh = S?.meshes.find((m) => m.userData.n === nome);
+  const rw = mesh?.userData.rw; const a = mesh?.geometry.attributes.color?.array;
+  if (!rw || !a || !mesh.material.vertexColors) return null;
+  const j = rw.ids.indexOf(id); const k = rw.ids.length; if (j < 0) return null;
+  const s = [0, 0, 0]; let c = 0;
+  for (let v = 0; v < a.length / 3; v++) if (rw.w[v * k + j] > 0.9) { s[0] += a[v * 3]; s[1] += a[v * 3 + 1]; s[2] += a[v * 3 + 2]; c++; }
+  return c ? s.map((x) => x / c) : null;
+}
+
+/** Para os testes: cor (r, g, b) do material de um grupo. */
+export const groupColorOf = (g) => { const m = S?.mats.get(g); return m ? [m.color.r, m.color.g, m.color.b] : null; };
 
 /** Acabamento (objeto de progress.SKINS). */
 export function setSkin(skin) {
