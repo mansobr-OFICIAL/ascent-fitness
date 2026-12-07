@@ -18,6 +18,13 @@ export const CH_XP = { leve: 40, medio: 70, dificil: 100 };
 // Histórico mínimo para calibrar: 3 treinos e 2 semanas com treino nas 4 anteriores. Antes disso, kit inicial.
 export const CH_MIN = { sessions: 3, activeWeeks: 2 };
 
+/**
+ * Conta das séries por músculo de uma semana de desafio. Peso dos auxiliares (06/12/2026): a semana que começou antes da troca
+ * (`auxDesde`, gravado no aparelho na primeira abertura com a conta nova) continua com a conta antiga, auxiliar 0,5, para nenhum
+ * desafio já cumprido desfazer; daí em diante, a conta de crescimento (js/auxiliares.js).
+ */
+export const contaDaSemana = (w0, auxDesde) => (Number.isFinite(auxDesde) && w0 < weekStart(auxDesde) + 7 * DAY ? 'antigo' : 'c');
+
 /** Treino que conta para os desafios (o mesmo critério da presença no XP). */
 const counts = (s) => treinoCount(s) >= XP_RULES.minSets; // o mesmo critério do XP: par D+E = 1; cardio, 1 série a cada 5 min (js/series.js)
 const workSets = sessionWorkCount;
@@ -37,13 +44,13 @@ function rng(seed) {
  */
 export function weekStats(sessions, w0, exercises, recs = recordsBySession(sessions, exercises), extra = getCtx()) {
   const mine = sessions.filter((s) => s.date >= w0 && s.date < w0 + 7 * DAY);
-  const wod = extra?.wodRecords;
+  const wod = extra?.wodRecords; const conta = contaDaSemana(w0, extra?.auxDesde);
   return {
-    f: D.weekFacts(sessions, w0, exercises, { measures: extra?.measures || [], counts }),
+    f: D.weekFacts(sessions, w0, exercises, { measures: extra?.measures || [], counts, conta }),
     sessions: mine.filter(counts).length,
     sets: mine.reduce((n, s) => n + workSets(s), 0),
     records: mine.reduce((n, s) => n + (recs.get(s) || 0) + (wod?.has(s) ? 1 : 0), 0),
-    muscles: muscleSets(mine, exercises),
+    muscles: muscleSets(mine, exercises, conta),
   };
 }
 

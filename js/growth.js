@@ -11,6 +11,8 @@
 // perde já na primeira semana. O passado nunca muda com o objetivo.
 // Cada número abaixo tem fonte ou o rótulo "estimativa" (ver ASSUMPTIONS, exibido no app).
 
+import { pesosDe } from './auxiliares.js';
+
 const DAY = 86400000;
 const WEEK = 7 * DAY;
 const HOUR = 3600000;
@@ -91,17 +93,18 @@ export function weeklyStimulus(sessions, exercises, start, end = null) {
   const last = {}; // músculo -> { t, n }
   for (const s of list) {
     const w = weeks[Math.floor((s.date - start) / WEEK)];
-    const per = {}; // músculo -> { raw, eff, miss }
+    const per = {}; // músculo -> { raw, eff, miss, fad } (fad: séries pela conta de fadiga, para a recuperação)
     for (const en of s.entries) {
       const ex = exercises[en.ex];
       if (!ex) continue;
-      const roles = [...(ex.primaries || [ex.primary]).filter(Boolean).map((m) => [m, 1]), ...(ex.secondary || []).map((m) => [m, 0.5])];
+      // crescimento: principal 1, auxiliar o peso dele (js/auxdata.js); fadiga só para a recuperação entre sessões
+      const roles = Object.entries(pesosDe(ex, 'c')); const fad = pesosDe(ex, 'f');
       for (const x of en.sets) {
         if (!x.done || x.warm) continue;
         const rw = rpeWeight(x.rpe);
         for (const [m, k] of roles) {
-          const p = per[m] || (per[m] = { raw: 0, eff: 0, miss: 0 });
-          p.raw += k; p.eff += k * rw;
+          const p = per[m] || (per[m] = { raw: 0, eff: 0, miss: 0, fad: 0 });
+          p.raw += k; p.eff += k * rw; p.fad += fad[m] || 0;
           if (!hasRpe(x.rpe)) p.miss += k;
         }
       }
@@ -117,7 +120,7 @@ export function weeklyStimulus(sessions, exercises, start, end = null) {
       w.eff[m] = (w.eff[m] || 0) + p.eff * f;
       w.miss[m] = (w.miss[m] || 0) + p.miss * f;
       w.full[m] = (w.full[m] || 0) + p.raw * f;
-      last[m] = { t: s.date, n: p.raw };
+      last[m] = { t: s.date, n: p.fad };
     }
   }
   return weeks;

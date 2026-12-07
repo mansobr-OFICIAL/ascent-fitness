@@ -5,10 +5,11 @@
 // tem que ter uma ponderação entre RPE e séries."
 //
 // A conta: cada série de trabalho feita vale (peso da série) x (RPE ÷ 10). RPE 10 vale 1, RPE 5 vale 0,5. Série sem RPE (cardio,
-// corda, tempo, ou campo em branco) conta como RPE 8. A soma por músculo (alvo 1, auxiliar 0,5, como sempre) é dividida pelas séries
+// corda, tempo, ou campo em branco) conta como RPE 8. A soma por músculo (alvo 1; auxiliar, o peso de fadiga dele, js/auxdata.js) é dividida pelas séries
 // PLANEJADAS do músculo mais trabalhado do treino (ou pela maior carga já feita, se passar): o corpo só chega ao vermelho cheio quando
 // o plano inteiro foi feito perto do RPE 10. Funções puras, sem DOM, testadas em tests/calor.test.mjs.
 import { setWeight } from './series.js';
+import { pesosDe } from './auxiliares.js';
 
 /** RPE que vale para uma série sem RPE. */
 export const RPE_PADRAO = 8;
@@ -21,7 +22,8 @@ export function fatorRpe(rpe) {
 export const cargaFeita = (sets) => (sets || []).reduce((n, x) => (x && x.done && !x.warm ? n + setWeight(x) * fatorRpe(x.rpe) : n), 0);
 
 /**
- * Carga por músculo de uma lista de exercícios do treino ({ ex, sets }): primário 1, secundário 0,5, cada série pesada pelo RPE.
+ * Carga por músculo de uma lista de exercícios do treino ({ ex, sets }): primário 1; auxiliar, o peso de fadiga dele (o mapa mostra o
+ * quanto cada músculo trabalhou); cada série pesada pelo RPE.
  * `byId`: exercícios por id (com `primaries` ou `primary`, e `secondary`).
  */
 export function cargaPorMusculo(entries, byId) {
@@ -29,8 +31,7 @@ export function cargaPorMusculo(entries, byId) {
   for (const en of entries || []) {
     const ex = byId[en.ex]; if (!ex) continue;
     const n = cargaFeita(en.sets); if (!(n > 0)) continue;
-    for (const m of (ex.primaries || [ex.primary]).filter(Boolean)) out[m] = (out[m] || 0) + n;
-    for (const m of ex.secondary || []) out[m] = (out[m] || 0) + n * 0.5;
+    for (const [m, w] of Object.entries(pesosDe(ex, 'f'))) out[m] = (out[m] || 0) + n * w;
   }
   return out;
 }

@@ -160,7 +160,9 @@ details.card summary { cursor: pointer; font-weight: 600; }
 .wfig { flex: 0 0 38%; }
 .wlist { flex: 1; min-width: 0; }
 .wm { margin: 10px 0; }
+.wm .row { gap: 6px; flex-wrap: wrap; } .wm .row .tag { padding: 2px 7px; } .wm .row > b { white-space: nowrap; } /* "1 série" não quebra ao lado do "Alvo"; nome longo leva o número para a linha de baixo */
 .wm .rg-foco { display: block; margin-top: 4px; font-size: 12px; } /* parte do músculo (regiões, 04/12/2026) */
+.wtit h3, .wtit h4 { margin: 0; } .wtit { margin-bottom: 10px; } .wtit.w4 { margin: 14px 0 4px; } /* título "Músculos trabalhados" com o "?" da conta (07/12/2026) */
 .bar2 { height: 9px; border-radius: 99px; background: var(--surface2); margin-top: 6px; overflow: hidden; }
 .bar2 i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
 .bar2 i.sec { background: var(--warn); }
@@ -688,6 +690,12 @@ details.card[open] > summary { margin-bottom: 8px; }
 .plattotal b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .prow2 .plate { min-width: 0; padding: 7px 4px; font-size: 1rem; }
 
+/* versão nova na web (06/12/2026): faixa discreta acima do menu, sem cobrir a tela */
+#webupd { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav) + 12px + env(safe-area-inset-bottom)); z-index: 9; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0, 0, 0, .35); font-weight: 600; font-size: .9rem; width: max-content; max-width: calc(100vw - 24px); box-sizing: border-box; }
+#webupd[hidden] { display: none; }
+body.has-bar #webupd { bottom: calc(var(--nav) + 84px + env(safe-area-inset-bottom)); } /* acima do botão Iniciar treino */
+#webupd span { line-height: 1.2; min-width: 0; }
+#webupd .btn.small { min-height: 32px; padding: 4px 12px; white-space: nowrap; flex: none; }
 /* aviso com ação (Desfazer) */
 #toast.act { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; pointer-events: auto; }
 .tundo { appearance: none; border: 0; border-radius: 99px; padding: 9px 16px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 800; cursor: pointer; }
@@ -1356,7 +1364,8 @@ nav a.lock::after { content: ''; position: absolute; top: 6px; right: calc(50% -
 .qh:active { transform: scale(.9); }
 #qpop { position: fixed; z-index: 65; padding: 12px 14px; border-radius: 16px; background: var(--surface2); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0, 0, 0, .55); font-size: .88rem; }
 #qpop b { display: block; margin-bottom: 4px; }
-#qpop p { margin: 0; color: var(--muted); line-height: 1.4; }
+#qpop p { margin: 0; color: var(--muted); line-height: 1.4; white-space: pre-line; } /* quebras de linha do texto (lista do "?" da ficha) */
+#qpop { max-height: 70vh; overflow-y: auto; }
 #qpop a { display: inline-flex; align-items: center; gap: 2px; margin-top: 8px; color: var(--accent); font-weight: 700; }
 #qpop a .ic { width: 14px; height: 14px; }
 .coach { align-items: center; }
@@ -3123,6 +3132,17 @@ button.cad-exb { cursor: pointer; }
 .usogate .usolead { margin: 0; color: var(--text2); }
 .usogate .usonota { margin: 0; }
 .usogate .usoerr { margin: 0; color: var(--bad); font-weight: 600; }
+/* bloqueio de usuários (05/12/2026): campo escondido na tela "Falta o seu CPF"; código do e-mail e tela de bloqueio por cima do cadastro */
+.usogate [hidden] { display: none !important; }
+.usogate .usocpf { margin: -4px 0 0; }
+.usogate.usocod { z-index: 3050; }
+.usogate.bloqueio { z-index: 3100; align-items: center; }
+.usogate.bloqueio h1 { font-size: 1.3rem; line-height: 1.3; text-transform: none; } /* o texto exato da especificação, sem caixa-alta */
+.usogate.bloqueio textarea { min-height: 140px; }
+/* CPF preso ao e-mail (06/12/2026): mensagem ao André na tela de cadastro (CPF em outra conta) e o e-mail travado no Perfil */
+.usogate .usomsg { display: flex; flex-direction: column; gap: 8px; }
+.pgrid .usopreso { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -2px 0 4px; color: var(--muted); }
+.pgrid .field input[readonly] { opacity: .7; }
 /* Perfil: nome, telefone e e-mail obrigatórios com o envio de dados de uso ligado (27/11/2026) */
 .pgrid .field.pwide { grid-column: 1 / -1; }
 .field .req { color: var(--muted); font-size: .7rem; font-weight: 600; }

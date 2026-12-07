@@ -498,11 +498,13 @@ function measuresPanel(list) {
 const SEX_OPT = [['', '–'], ['M', 'Masculino'], ['F', 'Feminino']];
 function profileCard(p) {
   const obr = US.obrigatorio(); // com o envio de dados de uso ligado, nome, telefone e e-mail são obrigatórios (nunca vazios)
+  const preso = obr && !!ctx?.emailPreso?.(); // 06/12/2026: o e-mail da conta com CPF só o André troca
   return `<section class="card" id="cperfil"><h2>Perfil</h2>
     <div class="pgrid">
       <label class="field">Nome${obr ? ' <small class="req">obrigatório</small>' : ''}<input class="cfield" name="name" autocomplete="name" maxlength="40" value="${esc(p.name || '')}"${obr ? ' required' : ''}></label>
       <label class="field">Telefone com DDD${obr ? ' <small class="req">obrigatório</small>' : ''}<input class="cfield" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(11) 91234-5678" value="${esc(US.telefoneBonito(p.phone || ''))}"${obr ? ' required' : ''}></label>
-      <label class="field pwide">E-mail${obr ? ' <small class="req">obrigatório</small>' : ''}<input class="cfield" name="email" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="Seu melhor e-mail" value="${esc(p.email || '')}"${obr ? ' required' : ''}></label>
+      <label class="field pwide">E-mail${obr ? ' <small class="req">obrigatório</small>' : ''}<input class="cfield" name="email" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="Seu melhor e-mail" value="${esc(p.email || '')}"${obr ? ' required' : ''}${preso ? ' readonly' : ''}></label>
+      ${preso ? `<div class="pwide usopreso"><small>${esc(US.TEXTO_PRESO)}</small><button class="btn small ghost" type="button" data-action="whats-email">Pedir pelo WhatsApp</button></div>` : ''}
       <label class="field">Como quer ser chamado<input class="cfield" name="nick" autocomplete="nickname" maxlength="20" value="${esc(p.nick || '')}"></label>
       <label class="field">Altura (cm)<input class="num wide" inputmode="decimal" name="heightCm" value="${fmt(p.heightCm)}"></label>
       <label class="field">Ano de nascimento<input class="num wide" inputmode="numeric" name="birthYear" value="${p.birthYear ?? ''}"></label>
@@ -748,10 +750,20 @@ export const actions = {
   'p-save'() {
     const { value, errors } = B.parseProfile(readForm('#pform'), { obrigatorios: US.obrigatorio() });
     if (!value) { ctx.toast(Object.values(errors)[0]); return; }
-    const b = body();
-    b.profile = { ...b.profile, ...value };
-    for (const k of ['name', 'nick', 'phone', 'email', 'heightCm', 'birthYear', 'trainingSince', 'sex']) if (!(k in value)) delete b.profile[k];
-    ctx.save(); ctx.toast('Perfil salvo'); ctx.rerender();
-    ctx.perfilMudou?.(); // nome, telefone ou e-mail novos vão à planilha do André
+    const salvar = () => {
+      const b = body();
+      b.profile = { ...b.profile, ...value };
+      for (const k of ['name', 'nick', 'phone', 'email', 'heightCm', 'birthYear', 'trainingSince', 'sex']) if (!(k in value)) delete b.profile[k];
+      ctx.save(); ctx.toast('Perfil salvo'); ctx.rerender();
+      ctx.perfilMudou?.(); // nome, telefone ou e-mail novos vão à planilha do André
+    };
+    // e-mail preso ao CPF (06/12/2026): o campo já vem travado; se mudou mesmo assim, não salva
+    if (US.obrigatorio() && ctx.emailPreso?.() && value.email !== US.emailLimpo(body().profile?.email)) { ctx.toast(US.TEXTO_PRESO); return; }
+    // bloqueio de usuários (05/12/2026): com o envio de uso ligado, um e-mail novo só é salvo depois de confirmado com o código mandado a ele
+    if (US.obrigatorio() && ctx.confirmarEmail && value.email && value.email !== US.emailLimpo(body().profile?.email)) {
+      ctx.confirmarEmail(value.email).then((ok) => { if (ok) salvar(); else ctx.toast('E-mail não confirmado. Nada foi salvo.'); });
+      return;
+    }
+    salvar();
   },
 };

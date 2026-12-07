@@ -16,6 +16,7 @@
 // acerta é o teste "leve, certo ou pesado" na primeira série.
 import { GOAL_PLAN } from './engine.js';
 import { MUSCLES } from './data.js';
+import { pesosDe } from './auxiliares.js';
 import { eqDe, umLado } from './similar.js';
 
 export const EQUIPS = ['maq', 'polia', 'halter', 'barra', 'corpo', 'leve'];
@@ -191,10 +192,10 @@ export function montarPlano(respostas, { byId = {}, evita = [] } = {}) {
   const semana = Array.from({ length: 7 }, (_, d) => { const i = sessoes.findIndex((s) => s.dia === d); return i >= 0 ? { tipo: 'forca', sessao: i, marcado: true } : dias.includes(d) ? { tipo: 'cardio', marcado: true } : { tipo: 'descanso', marcado: r.wd.includes(d) }; });
   return { respostas: r, nivel: lv, sessoes, semana, cardio: { vezes, minutos, ex, dias, falta: resta }, fases: fasesDe(r.weeks, lv), volume: volumeDe(sessoes, byId), trocas: [...trocas], semExercicio: [...sem] };
 }
-/** Séries por semana em cada músculo (principal conta inteiro; auxiliar, metade), como o mapa de calor do Resumo. */
+/** Séries por semana em cada músculo pela conta de crescimento (principal inteiro; auxiliar, o peso dele em js/auxdata.js), como o Resumo. */
 export function volumeDe(sessoes, byId = {}) {
   const volume = {};
-  for (const s of sessoes) for (const x of s.itens) { const e = byId[x.ex]; if (!e) continue; for (const m of (e.primaries || [e.primary]).filter(Boolean)) volume[m] = (volume[m] || 0) + x.sets; for (const m of e.secondary || []) volume[m] = (volume[m] || 0) + x.sets / 2; }
+  for (const s of sessoes) for (const x of s.itens) { const e = byId[x.ex]; if (!e) continue; for (const [m, w] of Object.entries(pesosDe(e, 'c'))) volume[m] = (volume[m] || 0) + x.sets * w; }
   return volume;
 }
 

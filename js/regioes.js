@@ -2,6 +2,7 @@
 // ombro lateral...). Os 16 grupos e as contas por grupo não mudam; isto é uma camada a mais, só de leitura.
 // Funções puras, sem DOM. Dados em js/regioesdata.js. Desenho: docs/superpowers/specs/2026-12-04-regioes-musculares-design.md.
 import { PADROES } from './regioesdata.js';
+import { pesosDe } from './auxiliares.js';
 
 /** Regiões: g = grupo a que pertence; nome = por extenso; curto = para botão ao lado do nome do grupo; em = "no" (padrão), "na",
  * "nos" ou "nas", para as frases ("todas com foco na cabeça longa do bíceps"). */
@@ -177,8 +178,8 @@ export function repartir(ex, grupo, carga, reg = regioesDe(ex)) {
 }
 
 /**
- * Carga por região de uma lista { ex: id, n: carga }: grupo principal conta 1, auxiliar 0,5 (a mesma regra da carga por
- * músculo em js/calor.js e js/bodythumb.js). Só saem regiões; grupos sem divisão continuam nas contas por grupo.
+ * Carga por região de uma lista { ex: id, n: carga }: grupo principal conta 1; auxiliar, o peso de crescimento dele (js/auxdata.js,
+ * a mesma conta das séries por músculo em js/engine.js). Só saem regiões; grupos sem divisão continuam nas contas por grupo.
  */
 export function porRegiao(itens, byId) {
   const out = {};
@@ -187,8 +188,7 @@ export function porRegiao(itens, byId) {
     if (!ex || !(n > 0)) continue;
     const reg = regioesDe(ex);
     const soma = (g, v) => { for (const [id, x] of Object.entries(repartir(ex, g, v, reg))) out[id] = (out[id] || 0) + x; };
-    for (const g of prims(ex)) soma(g, n);
-    for (const g of ex.secondary || []) soma(g, n * 0.5);
+    for (const [g, w] of Object.entries(pesosDe(ex, 'c'))) soma(g, n * w);
   }
   return out;
 }
@@ -203,9 +203,9 @@ export function fracoes(itens, byId) {
   for (const it of itens || []) {
     const ex = byId?.[it?.ex]; const n = +it?.n;
     if (!ex || !(n > 0)) continue;
-    for (const g of prims(ex)) grp[g] = (grp[g] || 0) + n;
-    for (const g of ex.secondary || []) grp[g] = (grp[g] || 0) + n * 0.5;
-    const r = regioesDe(ex); const c = prims(ex).includes('costas') ? n : (ex.secondary || []).includes('costas') ? n * 0.5 : 0;
+    const pesos = pesosDe(ex, 'c');
+    for (const [g, w] of Object.entries(pesos)) grp[g] = (grp[g] || 0) + n * w;
+    const r = regioesDe(ex); const c = n * (pesos.costas || 0);
     if (c && r && REGIONS_OF.costas.some((id) => r[id])) meio += repartir(ex, 'costas', c, r)['costas-meio'] || 0;
   }
   const out = {};

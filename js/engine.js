@@ -1,5 +1,6 @@
 // Motor de programação: funções puras, sem DOM, testáveis em Node.
 import { workCount } from './series.js';
+import { pesosDe, pesosAntigos, auxDe } from './auxiliares.js';
 
 export const DAY = 86400000;
 
@@ -58,7 +59,8 @@ export function suggest(history, range, inc, now = Date.now()) {
   return { w, r: target, reason: `Mesma carga, busque ${target} reps.` };
 }
 
-/** Séries ponderadas por músculo nos últimos `days` dias. Primário=1, secundário=0,5. */
+/** Séries ponderadas por músculo nos últimos `days` dias, pela conta de crescimento (principal 1; auxiliar, o peso dele em
+ *  js/auxdata.js; alongamento 0,1). */
 export function volumeByMuscle(sessions, exercises, days, now = Date.now()) {
   const since = now - days * DAY;
   const out = {};
@@ -68,8 +70,7 @@ export function volumeByMuscle(sessions, exercises, days, now = Date.now()) {
       const ex = exercises[en.ex];
       if (!ex) continue;
       const n = workCount(en.sets); // o par D+E conta 1 série
-      out[ex.primary] = (out[ex.primary] || 0) + n;
-      for (const m of ex.secondary) out[m] = (out[m] || 0) + n * 0.5;
+      for (const [m, w] of Object.entries(pesosDe(ex, 'c'))) out[m] = (out[m] || 0) + n * w;
     }
   }
   return out;
@@ -154,16 +155,19 @@ export function weekStreak(sessions, now = Date.now()) {
 
 const HOUR = 3600000;
 
-/** Séries ponderadas por músculo em uma lista de sessões. Primário=1, secundário=0,5. */
-export function muscleSets(sessions, exercises) {
+/**
+ * Séries ponderadas por músculo em uma lista de sessões. `conta`: 'c' (crescimento, padrão), 'f' (fadiga) ou 'antigo' (a conta
+ * de antes de 06/12/2026: principal 1, auxiliar 0,5; só para semanas de desafio já fechadas). Pesos em js/auxiliares.js.
+ */
+export function muscleSets(sessions, exercises, conta = 'c') {
   const out = {};
   for (const s of sessions) {
     for (const en of s.entries) {
       const ex = exercises[en.ex];
       if (!ex) continue;
       const n = workCount(en.sets); // o par D+E conta 1 série
-      for (const m of (ex.primaries || [ex.primary]).filter(Boolean)) out[m] = (out[m] || 0) + n;
-      for (const m of ex.secondary) out[m] = (out[m] || 0) + n * 0.5;
+      const pesos = conta === 'antigo' ? pesosAntigos(ex) : pesosDe(ex, conta);
+      for (const [m, w] of Object.entries(pesos)) out[m] = (out[m] || 0) + n * w;
     }
   }
   return out;
@@ -172,14 +176,14 @@ export function muscleSets(sessions, exercises) {
 /**
  * Estimativa de recuperação (0 a 100) por músculo. Heurística: cada sessão exige
  * entre 24 h (poucas séries) e 96 h (volume alto) de descanso; vale a pior sessão
- * dos últimos 7 dias. Músculo não treinado no período = 100.
+ * dos últimos 7 dias. Músculo não treinado no período = 100. Conta de fadiga (o auxiliar cansa pelo peso de fadiga dele).
  */
 export function recoveryByMuscle(sessions, exercises, muscles, now = Date.now()) {
   const out = Object.fromEntries(muscles.map((m) => [m, { pct: 100, hours: null }]));
   for (const s of sessions) {
     const hours = (now - s.date) / HOUR;
     if (hours > 24 * 7 || hours < 0) continue;
-    const sets = muscleSets([s], exercises);
+    const sets = muscleSets([s], exercises, 'f');
     for (const [m, n] of Object.entries(sets)) {
       if (!out[m] || n <= 0) continue;
       const need = Math.min(96, Math.max(24, 24 + 6 * n));
@@ -192,15 +196,18 @@ export function recoveryByMuscle(sessions, exercises, muscles, now = Date.now())
 
 export const recoveryState = (pct) => (pct < 40 ? 'tired' : pct < 85 ? 'recovering' : 'fresh');
 
-/** Distribuição estimada do esforço entre músculos: primários 60%, secundários 40% (ou 100% se só houver primários). */
+/**
+ * Quanto uma série do exercício conta para cada músculo (a ficha, "Músculos trabalhados"): os principais primeiro, depois os
+ * auxiliares do que mais cresce ao que menos. c = crescimento, f = fadiga (js/auxdata.js; principal 1, alongamento 0,1);
+ * pc/pf = força da prova do auxiliar (A, B, C ou 'padrao'); pct = c em porcentagem do principal (barra e cartões de compartilhar).
+ * Até 06/12/2026 era uma divisão fixa: 60% para o alvo e 40% para os auxiliares.
+ */
 export function workingPercents(ex) {
-  const prim = (ex.primaries || []).filter(Boolean);
-  const sec = ex.secondary || [];
+  const prim = (ex?.primaries || [ex?.primary]).filter(Boolean);
   if (!prim.length) return [];
-  const pShare = sec.length ? 60 : 100;
-  const rows = prim.map((m) => ({ m, pct: Math.round(pShare / prim.length), target: true }));
-  for (const m of sec) rows.push({ m, pct: Math.round(40 / sec.length), target: false });
-  return rows;
+  const c = pesosDe(ex, 'c'); const f = pesosDe(ex, 'f'); const aux = auxDe(ex);
+  const row = (m, target) => ({ m, target, c: c[m], f: f[m], pc: aux[m]?.pc || null, pf: aux[m]?.pf || null, pct: Math.round(c[m] * 100) });
+  return [...prim.map((m) => row(m, true)), ...Object.keys(aux).sort((a, b) => c[b] - c[a] || f[b] - f[a]).map((m) => row(m, false))];
 }
 
 /* ---------- gerador de treino (regras, sem IA) ---------- */
@@ -270,7 +277,7 @@ export function buildRoutine(exercises, muscles, owned, perMuscle = 2, goal = 'h
 
 /**
  * Exercícios (e séries) que geraram o destaque de um músculo em um período.
- * Primário conta 1 série, auxiliar 0,5. Ordena pelo que mais contribuiu.
+ * Primário conta 1 série; auxiliar, o peso de crescimento dele (js/auxdata.js). Ordena pelo que mais contribuiu.
  */
 export function exercisesForMuscle(sessions, exercises, muscle, from = 0, to = Infinity) {
   const rows = new Map();
@@ -287,7 +294,7 @@ export function exercisesForMuscle(sessions, exercises, muscle, from = 0, to = I
       const r = rows.get(en.ex) || { ex: en.ex, role: prim ? 'alvo' : 'auxiliar', sets: 0, weighted: 0, kg: 0, last: 0, best: null, sessions: 0 };
       const n = workCount(sets); // o par D+E conta 1 série
       r.sets += n;
-      r.weighted += n * (prim ? 1 : 0.5);
+      r.weighted += n * (pesosDe(ex, 'c')[muscle] || 0);
       r.kg += sets.reduce((a, x) => a + (x.w || 0) * (x.r || 0), 0);
       r.last = Math.max(r.last, s.date);
       r.sessions += 1;

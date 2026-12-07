@@ -4,6 +4,7 @@
 import { THUMBS } from './thumbsdata.js';
 import { THUMBS_F } from './thumbsdata_f.js';
 import { REGIONS, REGIONS_OF } from './regioes.js';
+import { pesosDe } from './auxiliares.js';
 
 // Um conjunto de miniaturas por corpo (o campo "Avatar" do perfil escolhe): pasta das imagens e índice de máscaras.
 export const SETS = { M: { base: 'data/thumbs', thumbs: THUMBS }, F: { base: 'data/thumbs_f', thumbs: THUMBS_F } };
@@ -42,14 +43,14 @@ export function baseUrl(view, skin = 'gesso', base = SET.base) {
 }
 export function maskUrl(view, m, base = SET.base) { return OVR.get(`${base}|m|${view}-${m}`) || `${base}/${view}-${m}.webp`; }
 
-/** Peso de cada músculo numa lista de itens { ex, sets }: principal = séries, auxiliar = metade. */
+/** Peso de cada músculo numa lista de itens { ex, sets }: principal = séries; auxiliar, séries × o peso de fadiga dele
+ *  (js/auxdata.js; antes de 06/12/2026, metade). As miniaturas mostram o quanto cada músculo trabalha, como o mapa de calor. */
 export function muscleWeights(items, byId) {
   const w = {};
   for (const it of items || []) {
     const ex = byId[it.ex]; if (!ex) continue;
     const n = Math.max(1, +it.sets || 1);
-    for (const m of (ex.primaries || [ex.primary]).filter(Boolean)) w[m] = (w[m] || 0) + n;
-    for (const m of ex.secondary || []) w[m] = (w[m] || 0) + n * 0.5;
+    for (const [m, p] of Object.entries(pesosDe(ex, 'f'))) w[m] = (w[m] || 0) + n * p;
   }
   return w;
 }

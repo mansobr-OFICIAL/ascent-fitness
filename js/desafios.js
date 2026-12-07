@@ -18,19 +18,21 @@ export const BIG8 = ['peito', 'costas', 'ombros', 'biceps', 'triceps', 'quadrice
  * Números da semana (a partir de `w0`) usados pelos desafios novos.
  * extra: { measures, minSets } ; `counts` = treino que conta (mesmo critério do XP).
  */
-export function weekFacts(sessions, w0, exercises, { measures = [], counts = () => true } = {}) {
+export function weekFacts(sessions, w0, exercises, { measures = [], counts = () => true, conta = 'c' } = {}) {
   const mine = sessions.filter((s) => s.date >= w0 && s.date < w0 + 7 * DAY);
   const cs = mine.filter(counts);
   const dayList = [...new Set(cs.map((s) => idxDay(s.date)))].sort((a, b) => a - b);
   const earlier = sessions.filter((s) => s.date < w0).sort((a, b) => b.date - a.date);
   const seenBefore = new Set(earlier.flatMap((s) => s.entries.filter((e) => e.sets.some((x) => x.done)).map((e) => e.ex)));
   const weekEx = new Set(mine.flatMap((s) => s.entries.filter((e) => e.sets.some((x) => x.done)).map((e) => e.ex)));
-  const muscles = muscleSets(mine, exercises);
+  const muscles = muscleSets(mine, exercises, conta); // conta: 'antigo' nas semanas de antes da troca (js/challenges.js)
   let maxMuscleInSession = 0; let legSessions = 0;
   for (const s of mine) {
-    const ms = muscleSets([s], exercises);
+    const ms = muscleSets([s], exercises, conta);
     for (const v of Object.values(ms)) maxMuscleInSession = Math.max(maxMuscleInSession, v);
-    if (counts(s) && ((ms.quadriceps || 0) >= 1 || (ms.posterior || 0) >= 1)) legSessions++;
+    // dia de perna: quadríceps, posterior ou glúteo com 1 série ou mais (o glúteo entrou com o peso dos auxiliares, 06/12/2026:
+    // na elevação pélvica o posterior passou a contar 0,1, e um treino de glúteo continua sendo dia de perna)
+    if (counts(s) && ((ms.quadriceps || 0) >= 1 || (ms.posterior || 0) >= 1 || (ms.gluteos || 0) >= 1)) legSessions++;
   }
   // treinos (dos que contam) com algum exercício nunca feito antes daquele treino (28/11/2026: "1 exercício novo em 3 treinos")
   let newSessions = 0; const seen = new Set(seenBefore);
@@ -144,7 +146,7 @@ export const DEFS = {
   fimsemana3: { d: ['leve'], group: 'dias', target: 3, days: 3, unit: 'treinos', text: (t) => `Faça ${t} treinos, um deles no sábado ou no domingo`, val: (f, c) => Math.min(f.sessions, f.weekend ? c.target : c.target - 1) },
   novo3: { d: ['leve'], group: 'novo', target: 3, days: 3, unit: 'treinos', text: (t) => `Faça 1 exercício novo em ${t} treinos diferentes`, val: (f) => f.newSessions },
   meiahora3: { d: ['leve'], group: 'duracao', target: 3, days: 3, unit: 'treinos', text: (t) => `Treine 30 minutos ou mais em ${t} treinos`, val: (f) => f.long30 },
-  pernas2: { d: ['leve'], group: 'pernas', target: 2, days: 2, unit: 'treinos', text: (t) => `Treine pernas (quadríceps ou posterior) em ${t} treinos da semana`, val: (f) => f.legSessions },
+  pernas2: { d: ['leve'], group: 'pernas', target: 2, days: 2, unit: 'treinos', text: (t) => `Treine pernas (quadríceps, posterior ou glúteos) em ${t} treinos da semana`, val: (f) => f.legSessions },
   series12x3: { d: ['leve', 'medio'], group: 'series', target: 3, days: 3, unit: 'treinos', text: (t) => `Faça 12 séries ou mais em ${t} treinos`, val: (f) => f.sets12 },
   musc18: { d: ['medio'], group: 'series', target: 18, days: 2, unit: 'séries', text: (t) => `Faça ${t} séries de um mesmo músculo na semana`, val: (f) => f.maxMuscleWeek },
   equilibrio9: { d: ['medio'], group: 'equilibrio', target: 9, days: 2, unit: 'séries', text: (t) => `Faça ${t} séries de peito e ${t} de costas na semana`, val: (f) => Math.min(f.muscles.peito || 0, f.muscles.costas || 0) },

@@ -110,7 +110,7 @@
     // Inicialização segura (roda antes de tudo): registra erros, limpa Service Workers/caches antigos do APK
     // e, se a tela não montar em alguns segundos, mostra um painel de diagnóstico em vez de uma tela vazia.
     (function () {
-      window.APP_VERSION_BOOT = 'v1.0.26'; // carimbado por scripts/prepare-web.sh
+      window.APP_VERSION_BOOT = 'v1.0.27'; // carimbado por scripts/prepare-web.sh
       var boot = window.__boot = { errors: [] };
       function add(m) { boot.errors.push(String(m).slice(0, 400)); }
       window.addEventListener('error', function (e) {

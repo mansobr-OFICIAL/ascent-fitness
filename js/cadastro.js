@@ -8,6 +8,7 @@
 // A tela mora na camada #welcome, a mesma do primeiro acesso de antes. Este arquivo só desenha e guarda as respostas enquanto a
 // pessoa responde; quem grava perfil, rotinas e agenda é o app.js (ctx.fim).
 import * as PL from './plano.js';
+import * as AUX from './auxiliares.js';
 import * as CU from './cumes.js';
 
 let ctx = null; // { st(), esc, ic, marca(px), byId, musculos, thumb(vista, cores, sexo, acabamento?), heat(v), anim(ex), whats(), fim({ modo, resp, plano }), sair() }
@@ -130,7 +131,7 @@ function telaPergunta() {
 }
 const MONTA = ['Lendo o seu perfil', 'Calculando o volume da semana', 'Escolhendo os exercícios', 'Distribuindo os dias e o descanso'];
 const coresDe = (pesos) => { const mx = Math.max(0, ...Object.values(pesos)); return Object.fromEntries(Object.entries(pesos).map(([m, w]) => [m, ctx.heat(0.22 + 0.78 * (w / (mx || 1)))])); };
-function pesosDe(itens) { const w = {}; for (const x of itens) { const e = ctx.byId[x.ex]; if (!e) continue; for (const m of (e.primaries || [e.primary]).filter(Boolean)) w[m] = (w[m] || 0) + x.sets; for (const m of e.secondary || []) w[m] = (w[m] || 0) + x.sets / 2; } return w; }
+function pesosDe(itens) { const w = {}; for (const x of itens) { const e = ctx.byId[x.ex]; if (!e) continue; for (const [m, p] of Object.entries(AUX.pesosDe(e, 'c'))) w[m] = (w[m] || 0) + x.sets * p; } return w; }
 function telaMontando() {
   const cores = coresDe(W.plano.volume);
   return `<div class="cad-step cad-up"><div class="cad-build"><h2>Montando a sua rotina</h2>

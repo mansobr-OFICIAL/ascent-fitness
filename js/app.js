@@ -53,6 +53,7 @@ import * as BU from './busca.js';
 import * as NT from './notas.js';
 import * as CA from './calor.js';
 import * as RG from './regioes.js';
+import * as AUX from './auxiliares.js';
 import * as US from './uso.js';
 import * as SEL from './seletor.js';
 import { GOALS, FIELD, callName, latest as bodyLatest } from './body.js';
@@ -64,6 +65,7 @@ import * as COL from './colecao.js';
 import * as AV from './avisos.js';
 import * as PRT from './protocolo.js';
 import * as UPD from './atualizar.js';
+import * as WU from './atualizar-web.js';
 import * as RX from './rolagemx.js';
 import * as MP from './mapa.js';
 import * as CMA from './cumearrasto.js';
@@ -112,10 +114,32 @@ async function checaVersao() {
   let tries = 0; // espera a vinheta de abertura sair, como as novidades
   const abre = () => {
     if (document.getElementById('intro') && tries++ < 60) { setTimeout(abre, 150); return; }
-    if (st.active || $('#dlg').open || $('#usogate') || $('#welcome') || TO.running()) return; // não atrapalha: avisa na próxima abertura
+    if (st.active || $('#dlg').open || $('#usogate') || $('#usocod') || $('#bloqueio') || $('#welcome') || TO.running()) return; // não atrapalha: avisa na próxima abertura
     openModal(updHtml());
   };
   abre();
+}
+/** Aviso de versão nova na web (06/12/2026, js/atualizar-web.js): null fora da web (APK, localhost). */
+let webUpd = null; let webUpdConf = 0;
+/** Pergunta ao navegador se há sw.js novo; sem internet, não faz nada nem mostra erro. */
+function webUpdConfere() {
+  if (!webUpd || navigator.onLine === false) return;
+  webUpdConf = Date.now();
+  navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {});
+}
+/** Mostra ou esconde a faixa "Versão nova pronta" (espera o treino e as telas de cadastro e bloqueio). */
+function webUpdPinta() {
+  if (!webUpd) return;
+  const ocupado = !st.onboarded || !!($('#usogate') || $('#usocod') || $('#bloqueio') || $('#welcome'));
+  const ver = WU.mostrar(webUpd, { ativo: !!st.active, ocupado, agora: Date.now() });
+  let el = $('#webupd');
+  if (!ver) { if (el) el.hidden = true; return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'webupd'; el.setAttribute('role', 'status');
+    el.innerHTML = '<span>Versão nova pronta</span><button class="btn primary small" data-action="webupd-go">Atualizar</button><button class="btn ghost small" data-action="webupd-later">Agora não</button>';
+    document.body.append(el);
+  }
+  el.hidden = false;
 }
 const mmss = (sec) => { sec = Math.max(0, Math.round(+sec || 0)); const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const ss = String(sec % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`; };
@@ -130,7 +154,7 @@ const dstr = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', mo
 const kfmt = (n) => (n >= 1000 ? `${(Math.round(n / 100) / 10).toLocaleString('pt-BR')}k` : String(Math.round(n)));
 const DAY = E.DAY;
 
-const APP_VERSION = '1.0.26'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
+const APP_VERSION = '1.0.27'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
 window.APP_VERSION_BOOT = 'v' + APP_VERSION;
 let st = S.load();
 if (HI.linkRoutines(st.sessions, st.routines)) S.save(); // treinos importados antes (sem rotina) passam a contar como rotina feita
@@ -200,7 +224,7 @@ function pickPreview(id) {
   openModal(`<h2>${esc(e.nome)}</h2>
     <div class="animwrap">${animBox(e)}</div>
     <div class="chips tight">${chips}</div>
-    <h4>Músculos trabalhados</h4>${avatarEx(wp, e)}${pct || '<small class="muted">Sem dados de músculo.</small>'}${porqueHtml(e)}
+    ${musculosTit(e, wp, 'h4')}${avatarEx(wp, e)}${pct || '<small class="muted">Sem dados de músculo.</small>'}
     <h4>Como executar</h4>
     ${e.stepsPt ? `<ol class="cues">${e.stepsPt.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
     ${e.cues ? `<ul class="cues">${e.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
@@ -332,11 +356,22 @@ function comRegioes(colors, inten, itens, cor = heatColor) {
 }
 const itensSeries = (sessions) => sessions.flatMap((s) => s.entries.map((en) => ({ ex: en.ex, n: SR.workCount(en.sets) }))); // como E.muscleSets
 const itensFeitos = (entries) => (entries || []).map((en) => ({ ex: en.ex, n: CA.cargaFeita((en.sets || []).map((x) => (x && x.done === false ? x : { ...x, done: true }))) })); // como CA.intensidadesDoTreino
-/** Linhas "Músculos trabalhados" (ficha e prévia da busca): % de cada músculo e, quando há dado, a parte trabalhada. */
-const musculoRows = (e, wp) => wp.map((r) => { const rg = RG.textoRegioes(e, r.m); return `<div class="wm"><div class="row"><span>${MUSCLES[r.m]}</span>${r.target ? tag('Alvo', 'info') : ''}<b class="grow right">${r.pct}%</b></div>
+/** Linhas "Músculos trabalhados" (ficha e prévia da busca): quanto uma série conta para cada músculo crescer (a barra) e cansar
+ *  (peso dos auxiliares, 06/12/2026; antes, 60% alvo e 40% auxiliares) e, quando há dado, a parte trabalhada. */
+const serieTxt = (x) => `${String(Math.round(x * 10) / 10).replace('.', ',')} série`;
+const musculoRows = (e, wp) => wp.map((r) => { const rg = RG.textoRegioes(e, r.m); return `<div class="wm"><div class="row"><span>${MUSCLES[r.m]}</span>${r.target ? tag('Alvo', 'info') : ''}<b class="grow right">${serieTxt(r.c)}</b></div>
       <div class="bar2"><i style="width:${r.pct}%" class="${r.target ? '' : 'sec'}"></i></div>${rg ? `<small class="muted rg-foco">${esc(rg)}</small>` : ''}</div>`; }).join('');
-/** Frase de por que o exercício trabalha aquela parte do músculo (js/regioesdata.js); vazio quando não há. */
-const porqueHtml = (e) => { const t = RG.porqueDe(e); return t ? `<p class="hint rg-pq">${esc(t)}</p>` : ''; };
+/** Título "Músculos trabalhados" com o "?" (07/12/2026, pedido do André: os textos da ficha iam num "?", a ficha estava cheia de texto):
+ *  o "?" explica a conta, lista quanto cada auxiliar conta para cansar (quando difere do crescer), diz por que o exercício pega
+ *  aquela parte do músculo e a base dos pesos (estudos ou mecânica do movimento). */
+const musculosTit = (e, wp, tagH = 'h3') => {
+  const cansa = wp.filter((r) => r.f !== r.c).map((r) => `${MUSCLES[r.m]}: ${serieTxt(r.f)}`);
+  const pq = RG.porqueDe(e); const fs = AUX.fontesDe(e);
+  const h = ['O número e a barra: quanto 1 série conta para cada músculo crescer (volume e evolução). O alvo conta 1 série.',
+    cansa.length ? `Para cansar (recuperação e mapa de calor):\n${cansa.join('\n')}` : '',
+    pq || '', fs.length ? `Base: ${fs.join('; ')}.` : ''].filter(Boolean).join('\n\n');
+  return `<div class="row wtit${tagH === 'h4' ? ' w4' : ''}"><${tagH} class="grow">Músculos trabalhados</${tagH}>${wp.length ? qh('Músculos trabalhados', h) : ''}</div>`;
+};
 /** Nome curto do músculo de um exercício nas listas: a parte, quando o alvo é uma só (Peito superior), senão o grupo. */
 const musculoCurto = (ex) => { const a = RG.alvoDe(ex); return a ? RG.REGIONS[a].nome : MUSCLES[ex.primary]; };
 /** Cores de um exercício só: alvo na cor forte, auxiliar na fraca; a região alvo do grupo alvo na forte, o resto na fraca. */
@@ -635,7 +670,7 @@ function planMuscles() {
 function ensureChallenges(now = Date.now()) {
   if (!st.challenges || typeof st.challenges !== 'object') st.challenges = {};
   const w0 = G.weekStart(now);
-  CH.setContext(() => ({ measures: st.body?.measures || [], wodRecords: wodRecs() }));
+  CH.setContext(() => ({ measures: st.body?.measures || [], wodRecords: wodRecs(), auxDesde: st.auxDesde }));
   const prev = st.challenges[G.weekStart(w0 - 3 * 86400000)];
   const make = () => CH.makeWeek({ sessions: st.sessions, exercises: BY_ID, now, goal: st.settings.weekGoal || 4, planMuscles: planMuscles(),
     agendaDays: (st.agenda?.days || []).map((d, i) => (d ? i : -1)).filter((i) => i >= 0), prevKeys: (prev?.list || prev || []).map?.((c) => c.key).filter(Boolean) || [] });
@@ -2465,9 +2500,8 @@ function ex(id) {
       <div class="actrl"><button class="chip" data-action="anim-play">${anim.paused ? '▶' : '❚❚'}</button><button class="chip" data-action="anim-speed">${(700 / anim.ms).toFixed(1).replace('.', ',')}x</button></div></div>
     <div class="chips tight">${chips}</div>
     <p class="hint">Nome original: ${esc(e.en)}</p>
-    <section class="card"><h3>Músculos trabalhados</h3><div class="wgrid">
-      <div class="wfig">${bodyView(exColors, { side: targetSide })}</div><div class="wlist">${pctRows || '<small class="muted">Sem dados de músculo.</small>'}${porqueHtml(e)}
-      <p class="hint">Distribuição estimada: 60% para o alvo e 40% para os auxiliares.</p></div></div></section>
+    <section class="card">${musculosTit(e, wp)}<div class="wgrid">
+      <div class="wfig">${bodyView(exColors, { side: targetSide })}</div><div class="wlist">${pctRows || '<small class="muted">Sem dados de músculo.</small>'}</div></div></section>
     <section class="card"><h3>Equipamento</h3><div class="chips tight">${e.equip.length ? e.equip.map((q) => tag(EQUIP[q], 'info')).join('') : '<small class="muted">Nenhum</small>'}</div></section>
     <section class="card"><h3>Alternativas e variações</h3><div class="hscroll">${altCards(e) || '<small class="muted">Sem alternativas.</small>'}</div></section>
     <section class="card"><h3>Como executar</h3>
@@ -2964,6 +2998,7 @@ function render() {
   N.keepAwake(!!st.active);
   N.appAberto(!!st.active, st.active?.name); // APK: notificação fixa com o app aberto, para o Android não congelar o app no segundo plano (28/11/2026)
   maybeTour(arg ? '' : key); // sub-telas (medição, exercício, foco de conquista) não têm tutorial
+  webUpdPinta(); // versão nova na web: aparece quando o treino termina
 }
 function rerender() { const y = window.scrollY; render(); window.scrollTo(0, y); }
 
@@ -3978,8 +4013,17 @@ const actions = {
   },
   // versão nova: abre o link do APK fora do app (no Android, o navegador baixa), como o botão do WhatsApp
   'upd-go'() { if (!upd) return; closeModal(); if (globalThis.Capacitor?.isNativePlatform?.()) location.href = upd.link; else window.open(upd.link, '_blank', 'noopener'); },
+  // web: recarrega já na versão nova (o que está guardado fica); nunca com treino em andamento
+  'webupd-go'() { if (st.active) { webUpdPinta(); return; } S.save(); persistUi(); location.reload(); },
+  'webupd-later'() { webUpd = WU.agoraNao(webUpd, Date.now()); webUpdPinta(); },
   'upd-later'() { if (upd) { ui.updAdia = UPD.adiar(upd.versao, Date.now()); persistUi(); } closeModal(); },
   'whats-updates'() { const u = whatsUrl(); if (globalThis.Capacitor?.isNativePlatform?.()) location.href = u; else window.open(u, '_blank', 'noopener'); },
+  // Perfil (06/12/2026): o e-mail preso ao CPF só o André troca; o botão abre o WhatsApp dele com o pedido pronto
+  'whats-email'() {
+    const nome = (st.body?.profile?.name || '').trim();
+    const u = `https://wa.me/${WHATS_NUMBER}?text=${encodeURIComponent(`Oi! Quero trocar o e-mail do meu cadastro no Ascent Fitness.${nome ? ` Meu nome é ${nome}.` : ''}`)}`;
+    if (globalThis.Capacitor?.isNativePlatform?.()) location.href = u; else window.open(u, '_blank', 'noopener');
+  },
   qhelp(b) { openQh(b); },
   'tour-again'() { st.tour = { seen: {} }; S.save(); location.hash = '#/inicio'; toast('O tutorial vai aparecer de novo em cada tela'); },
   'cad-rotina'() { closeModal(); CAD.abrir('rotina', cadResp()); syncWelcome(); }, // Rotina > Criar > Rotina sugerida: o questionário, com o que o perfil já sabe
@@ -4714,7 +4758,7 @@ Object.assign(actions, TR.actions);
 AR.init({ view, atual: swipeNow, anim: () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, antes: () => { skipEnter = true; } });
 SW.init({ st: () => st, save: () => S.save(), rerender: () => rerender(), toast, liveXP: (entries, en, si) => G.liveXP(entries, en, si, st.active?.wod),
   closed: (en) => { if (st.active && !WOD.noBurst(st.active)) exerciseBurst(en, null); } });
-C.init({ ask: askApp, st: () => st, skin: () => SK, save: () => S.save(), render: () => render(), rerender: () => rerender(), toast, go: (h) => { location.hash = h; }, share: (o) => openShare(o), levelFoot: () => levelFoot(), perfilMudou: () => usoSincronizar(),
+C.init({ ask: askApp, st: () => st, skin: () => SK, save: () => S.save(), render: () => render(), rerender: () => rerender(), toast, go: (h) => { location.hash = h; }, share: (o) => openShare(o), levelFoot: () => levelFoot(), perfilMudou: () => usoSincronizar(), confirmarEmail: (email) => usoConfirmarEmail(email), emailPreso: () => US.obrigatorio() && US.emailPreso(US.ler()),
   pesoInicial: () => pesoCadastro ?? (SU.valida(st.subida) ? st.subida.resp.weight : null) });
 CAD.init({ esc, ic, marca, byId: BY_ID, musculos: MUSCLES, heat: (v) => heatColor(v), anim: (ex) => animBox(ex), whats: () => whatsBox(),
   thumb: (vista, cores, sexo, acab) => BT.thumbHtml(vista, cores, { ...BT.SETS[sexo === 'F' ? 'F' : 'M'], skin: acab || SK.id }),
@@ -4967,6 +5011,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); avisosNow(); return; } // saiu do app: os lembretes ficam agendados com o estado de agora
   if (document.visibilityState === 'visible') {
     checkReceived(); repaintSoon(); skinWatch();
+    webUpdConfere(); webUpdPinta(); // web: voltou ao app, confere se há versão nova
     // voltou ao app com o treino rolando: abre direto no exercício em andamento (não interrompe quem está com uma folha aberta)
     if (st.active && hiddenAt && Date.now() - hiddenAt > 3000 && !$('#dlg')?.open) goActiveExercise();
     hiddenAt = 0;
@@ -4976,8 +5021,13 @@ window.addEventListener('academinhaFile', () => checkReceived());
 restartAnim();
 
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.Capacitor && location.hostname !== 'localhost') {
+if (WU.ehWeb({ capacitor: !!window.Capacitor, temSW: 'serviceWorker' in navigator, protocolo: location.protocol, host: location.hostname })) {
+  // aviso de versão nova na web (06/12/2026, js/atualizar-web.js): o sw.js novo assume a página sozinho; a tela avisa e só recarrega no "Atualizar"
+  webUpd = WU.novo(!!navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => { webUpd = WU.trocouControle(webUpd); webUpdPinta(); });
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+  webUpdConf = Date.now(); // o registro já confere
+  setInterval(() => { if (document.visibilityState === 'visible' && WU.deveConferir(webUpdConf, Date.now(), navigator.onLine)) webUpdConfere(); }, 60000);
 }
 // abre no Início; com treino em andamento, direto nele e no exercício atual (sem disparar hashchange, que restauraria a rolagem)
 const openActive = !location.hash && !!st.active;
@@ -5044,12 +5094,17 @@ let usoRodando = false;
 let usoTreinou = () => {}; // avisa a planilha que um treino foi finalizado (só o fato); ligado por usoIniciar
 async function usoIniciar() {
   if (usoRodando) return; usoRodando = true;
-  const ctx = usoCtx(); let e = await US.reenviar(US.ler()); if (!e.id) return;
+  const ctx = usoCtx(); let e = await US.reenviar(US.ler());
+  if (e.recusa === 'bloqueado') { usoRodando = false; bloqueioTela(); return; } // o cadastro pendente foi recusado: e-mail ou telefone proibido
+  if (e.recusa === 'cpfconta') { usoRodando = false; usoGate('cpfconta'); return; } // o CPF já é de outra conta: a tela de cadastro pede outro
+  if (e.recusa === 'email' || e.recusa === 'preso') usoRecusa(e); // confirmação do e-mail vencida; e-mail preso ao CPF
+  if (!e.id) return;
   await usoSincronizar(); // o perfil mudou desde o último envio (por exemplo, um backup restaurado): a planilha recebe a versão de agora
-  const ev = (t, o) => US.enviar(US.carga(t, { id: e.id, ...ctx }), o);
+  // bloqueado (05/12/2026): nada de avisos de uso; a planilha os ignoraria de qualquer jeito
+  const ev = (t, o) => (usoBloqueado() ? Promise.resolve(false) : US.enviar(US.carga(t, { id: e.id, ...ctx }), o));
   // tempo aberto (27/11/2026): os segundos desde o aviso anterior, separados em "na tela" e "em segundo plano", vão junto de "ativo" e "saiu"
   const fundoJa = () => document.visibilityState === 'hidden'; const tempo = US.novoTempo(Date.now(), fundoJa());
-  const evTempo = (t, o) => { US.acumular(tempo, Date.now(), fundoJa()); return US.enviar(US.carga(t, { id: e.id, ...ctx, ...US.retirar(tempo) }), o); };
+  const evTempo = (t, o) => { US.acumular(tempo, Date.now(), fundoJa()); return usoBloqueado() ? Promise.resolve(false) : US.enviar(US.carga(t, { id: e.id, ...ctx, ...US.retirar(tempo) }), o); };
   usoTreinou = () => ev('treinou');
   let timer = null; const ligar = () => { clearInterval(timer); timer = setInterval(() => evTempo('ativo'), US.PING_MS); };
   ev('abriu'); ligar();
@@ -5064,43 +5119,180 @@ function usoSincronizar() {
   usoEnviando = usoEnviando.then(async () => {
     const p = st.body?.profile || {}; const e = US.ler();
     if (!US.precisaReenviar(e, p)) return;
-    await US.cadastrar({ ...US.dadosDoPerfil(p), ...usoCtx() }, { estado: e });
+    const n = await US.cadastrar({ ...US.dadosDoPerfil(p), ...usoCtx() }, { estado: e }); // leva o CPF guardado neste aparelho
+    usoRecusa(n);
   }).catch(() => {});
   return usoEnviando;
 }
+
+/** O que fazer quando a planilha recusa um cadastro enviado em segundo plano (reenvio, Perfil). */
+function usoRecusa(n) {
+  if (n.recusa === 'bloqueado') bloqueioTela();
+  else if (n.recusa === 'email') usoReconfirmar(n.pend.email);
+  else if (n.recusa === 'cpfconta') usoGate('cpfconta');
+  else if (n.recusa === 'preso') { // e-mail preso ao CPF (06/12/2026): o Perfil volta ao e-mail que a planilha tem
+    const p = st.body?.profile; const em = US.emailNaPlanilha(US.ler());
+    if (p && em && p.email !== em) { p.email = em; S.save(); rerender(); }
+    toast(US.TEXTO_PRESO);
+  }
+}
+
+/* ---------- bloqueio de usuários (05/12/2026, docs/especificacao-bloqueio.md do Ascent Painel) ----------
+ * Ao abrir, com internet, o app pergunta à planilha a situação desta instalação (evento "status"). Bloqueada ou deletada: grava a marca no
+ * aparelho e cobre o app inteiro com a tela de bloqueio, sem menu nem voltar, que só deixa mandar uma mensagem ao André. Sem internet, vale
+ * a última resposta guardada. Os treinos guardados no aparelho NÃO são apagados: reativada, a pessoa volta com tudo. */
+const usoBloqueado = () => !!US.ler().bloq;
+function bloqueioTela() {
+  if ($('#bloqueio')) return;
+  $('#usogate')?.remove(); $('#usocod')?.remove(); closeModal();
+  const d = document.createElement('div'); d.id = 'bloqueio'; d.className = 'usogate bloqueio'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'bloqT');
+  d.innerHTML = `<div class="usobox"><h1 id="bloqT">${esc(US.TITULO_BLOQUEIO)}</h1>
+    <textarea class="note" id="bloqTxt" maxlength="${US.MSG_MAX}" rows="6" placeholder="Sua mensagem" aria-label="Sua mensagem"></textarea>
+    <p class="hint" id="bloqMsg" role="status" hidden></p>
+    <button class="btn primary block" id="bloqGo" type="button">Enviar</button></div>`;
+  document.body.appendChild(d);
+  const txt = d.querySelector('#bloqTxt'); const go = d.querySelector('#bloqGo'); const msg = d.querySelector('#bloqMsg');
+  const diz = (t) => { msg.textContent = t; msg.hidden = false; };
+  go.addEventListener('click', async () => {
+    const texto = txt.value.trim(); if (!texto) { diz('Escreva a mensagem.'); return; }
+    go.disabled = true; const p = st.body?.profile || {};
+    const r = await US.pedir(US.carga('mensagem', { id: US.ler().id, texto, nome: p.name, email: p.email, ...usoCtx() }));
+    go.disabled = false;
+    if (r?.ok) { txt.value = ''; diz('Mensagem enviada.'); } else if (r?.motivo === 'limite') diz('Limite de mensagens de hoje atingido.');
+    else if (r?.motivo === 'ativo') { US.marcarSituacao('ativo'); bloqueioSair(); } else diz('Sem conexão. Tente de novo.');
+  });
+}
+function bloqueioSair() { if (!$('#bloqueio')) return; $('#bloqueio').remove(); usoEntrar(); }
+function usoBarrar(sit = 'bloqueado') { US.marcarSituacao(sit); bloqueioTela(); }
+/** Pergunta à planilha a situação desta instalação. Sem resposta (sem internet, script antigo), fica a última marca guardada. */
+async function usoSituacao() {
+  const e = US.ler(); if (!e.id) return;
+  const r = await US.pedir(US.carga('status', { id: e.id, email: st.body?.profile?.email, ...usoCtx() }));
+  if (r?.ok !== true) return;
+  if (r.situacao === 'bloqueado' || r.situacao === 'deletado') { usoBarrar(r.situacao); return; }
+  if (r.situacao !== 'ativo') return;
+  if (US.ler().bloq) { US.marcarSituacao('ativo'); bloqueioSair(); }
+  // o André trocou o e-mail (pedido trocaremail, 06/12/2026): o Perfil e a assinatura passam a ter o novo, sem reenviar nada
+  const p = st.body?.profile; const novo = US.emailLimpo(r.email);
+  if (p && US.emailOk(novo) && US.emailLimpo(p.email) !== novo) { p.email = novo; S.save(); US.guardar(US.comEmailDaPlanilha(US.ler(), novo)); toast('Seu e-mail foi trocado pelo administrador.'); rerender(); }
+}
+function usoEntrar() { if (US.precisaCadastro(US.ler(), st.body?.profile)) usoGate(); else usoIniciar(); }
+
+/**
+ * Confirma um e-mail com o código de 6 números que a planilha manda a ele (eventos "codigo" e "confirmar"). Tela por cima de tudo, com
+ * Voltar. Resolve 'ok' (confirmado), 'bloqueado' (e-mail de quem foi bloqueado ou deletado) ou 'voltar'.
+ */
+function usoCodigo(email) {
+  return new Promise((fim) => {
+    $('#usocod')?.remove();
+    const id = US.ler().id; const ctx = usoCtx();
+    const d = document.createElement('div'); d.id = 'usocod'; d.className = 'usogate usocod'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'codT');
+    d.innerHTML = `<div class="usobox"><h1 id="codT">Confirme o e-mail</h1>
+      <p class="usolead" id="codInfo">Enviando o código para ${esc(email)}…</p>
+      <label class="cad-field">Código de 6 números<input class="cfield" id="usoCod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
+      <p class="usoerr" id="codErr" role="alert" hidden></p>
+      <button class="btn primary block" id="usoCodOk" type="button" disabled>Confirmar</button>
+      <button class="btn block" id="usoCodNovo" type="button">Mandar outro código</button>
+      <button class="btn ghost block" id="usoCodVolta" type="button">Voltar</button></div>`;
+    document.body.appendChild(d);
+    const cod = d.querySelector('#usoCod'); const ok = d.querySelector('#usoCodOk'); const novo = d.querySelector('#usoCodNovo'); const info = d.querySelector('#codInfo'); const err = d.querySelector('#codErr');
+    const sai = (r) => { d.remove(); fim(r); };
+    const erro = (t) => { err.textContent = t; err.hidden = !t; };
+    const manda = async () => {
+      novo.disabled = true; erro('');
+      const r = await US.pedir(US.carga('codigo', { id, email, ...ctx })); novo.disabled = false;
+      if (r?.ok) info.textContent = `Enviamos um código para ${email}. Ele vale 10 minutos.`;
+      else if (r?.motivo === 'bloqueado') sai('bloqueado');
+      else erro(r?.motivo === 'limite' ? 'Muitos códigos pedidos. Tente mais tarde.' : r?.motivo === 'email' ? US.ERRO.email : 'Sem conexão. Tente de novo.');
+    };
+    cod.addEventListener('input', () => { cod.value = cod.value.replace(/\D/g, '').slice(0, 6); ok.disabled = cod.value.length !== 6; });
+    ok.addEventListener('click', async () => {
+      ok.disabled = true; erro('');
+      const r = await US.pedir(US.carga('confirmar', { id, email, codigo: cod.value, ...ctx })); ok.disabled = false;
+      if (r?.ok) sai('ok'); else if (r?.motivo === 'bloqueado') sai('bloqueado');
+      else erro(r?.motivo === 'codigo' ? 'Código errado ou vencido.' : 'Sem conexão. Tente de novo.');
+    });
+    novo.addEventListener('click', manda); d.querySelector('#usoCodVolta').addEventListener('click', () => sai('voltar'));
+    manda(); setTimeout(() => cod.focus(), 50);
+  });
+}
+/** O cadastro pendente foi recusado porque a confirmação do e-mail venceu: pede o código de novo e reenvia. */
+function usoReconfirmar(email) {
+  if ($('#usocod') || !email) return;
+  usoCodigo(email).then((r) => { if (r === 'bloqueado') usoBarrar(); else if (r === 'ok') US.reenviar(US.ler()).then((n) => { if (n.recusa && n.recusa !== 'email') usoRecusa(n); }); });
+}
+/** Perfil (Ajustes > Perfil): o e-mail trocado só é salvo depois de confirmado com o código (corpo.js, p-save). */
+async function usoConfirmarEmail(email) { const r = await usoCodigo(email); if (r === 'bloqueado') { usoBarrar(); return false; } return r === 'ok'; }
 /**
  * Tela de cadastro: nome, telefone e e-mail (e o aceite, na primeira vez); sem eles não passa. Os dados vão para o PERFIL (Ajustes > Perfil).
  * Aparece também quando o perfil está sem algum dos três (instalação de antes do e-mail, backup restaurado): vem preenchida com o que há.
+ * `aviso` 'cpfconta' (06/12/2026): o CPF já é de outra conta; a tela abre com o aviso e o campo de mensagem ao André.
  */
-function usoGate() {
-  const p = (st.body.profile = st.body.profile || {}); const jaAceitou = US.ler().ok; // quem já está cadastrado só completa o que falta, sem aceitar de novo
+function usoGate(aviso = '') {
+  if ($('#usogate')) return;
+  const p = (st.body.profile = st.body.profile || {}); const est = US.ler(); const jaAceitou = est.ok; // quem já está cadastrado só completa o que falta, sem aceitar de novo
+  // 05/12/2026: quem já tinha o cadastro completo antes do bloqueio de usuários só dá o CPF (tela sem pular, decidido pelo André)
+  const soCpf = jaAceitou && US.perfilCompleto(p); const oculto = soCpf ? ' hidden' : '';
   const d = document.createElement('div'); d.id = 'usogate'; d.className = 'usogate'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'usoT');
-  d.innerHTML = `<div class="usobox"><h1 id="usoT">${jaAceitou ? 'Complete o seu cadastro' : 'Antes de começar'}</h1>
-    <p class="usolead">O Ascent Fitness está em fase de teste. Diga quem você é para o André, criador do app, acompanhar como ele está sendo usado.</p>
-    <label class="cad-field">Seu nome<input class="cfield" id="usoNome" autocomplete="name" maxlength="40" placeholder="Como você se chama" value="${esc(p.name || '')}"></label>
-    <label class="cad-field">Telefone com DDD<input class="cfield" id="usoTel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(11) 91234-5678" value="${esc(US.telefoneBonito(p.phone || ''))}"></label>
-    <label class="cad-field">E-mail<input class="cfield" id="usoEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="Seu melhor e-mail" value="${esc(p.email || '')}"></label>
-    <p class="hint usonota">Seu nome, telefone e e-mail são enviados só ao André, junto com dados de uso do próprio app: a versão, quando você abre, por quanto tempo fica com ele aberto (na tela e em segundo plano) e se você finaliza um treino (só o fato, nada do treino). Servem apenas para pesquisa e teste de uso e não são compartilhados com mais ninguém. Você os vê e corrige em Ajustes > Perfil, e o André recebe a mudança. Seus treinos, medidas, fotos e outros dados pessoais do app ficam só no seu celular e não são enviados.</p>
+  d.innerHTML = `<div class="usobox"><h1 id="usoT">${soCpf ? 'Falta o seu CPF' : jaAceitou ? 'Complete o seu cadastro' : 'Antes de começar'}</h1>
+    <p class="usolead"${oculto}>O Ascent Fitness está em fase de teste. Diga quem você é para o André, criador do app, acompanhar como ele está sendo usado.</p>
+    <label class="cad-field"${oculto}>Seu nome<input class="cfield" id="usoNome" autocomplete="name" maxlength="40" placeholder="Como você se chama" value="${esc(p.name || '')}"></label>
+    <label class="cad-field"${oculto}>Telefone com DDD<input class="cfield" id="usoTel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(11) 91234-5678" value="${esc(US.telefoneBonito(p.phone || ''))}"></label>
+    <label class="cad-field"${oculto}>E-mail<input class="cfield" id="usoEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="Seu melhor e-mail" value="${esc(p.email || '')}"></label>
+    <label class="cad-field">CPF<input class="cfield" id="usoCpf" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" value="${esc(US.cpfBonito(est.cpf || ''))}"></label>
+    <p class="hint usocpf">${esc(US.AVISO_CPF)}</p>
+    <p class="hint usonota"${oculto}>Seu nome, telefone e e-mail são enviados só ao André, junto com dados de uso do próprio app: a versão, quando você abre, por quanto tempo fica com ele aberto (na tela e em segundo plano) e se você finaliza um treino (só o fato, nada do treino). Servem apenas para pesquisa e teste de uso e não são compartilhados com mais ninguém. Você os vê e corrige em Ajustes > Perfil, e o André recebe a mudança. Seus treinos, medidas, fotos e outros dados pessoais do app ficam só no seu celular e não são enviados.</p>
     ${jaAceitou ? '' : '<label class="toggle"><input type="checkbox" id="usoAceite"> Estou de acordo com o envio desses dados</label>'}
     <p class="usoerr" id="usoErr" role="alert" hidden></p>
+    <div class="usomsg" id="usoMsg" hidden><textarea class="note" id="usoMsgTxt" maxlength="${US.MSG_MAX}" rows="4" placeholder="Mensagem para o administrador" aria-label="Mensagem para o administrador"></textarea>
+      <p class="hint" id="usoMsgSt" role="status" hidden></p><button class="btn block" id="usoMsgGo" type="button">Enviar mensagem</button></div>
     <button class="btn primary block" id="usoGo" type="button" disabled>Continuar</button></div>`;
   document.body.appendChild(d);
-  const nome = d.querySelector('#usoNome'); const tel = d.querySelector('#usoTel'); const mail = d.querySelector('#usoEmail'); const ac = d.querySelector('#usoAceite'); const go = d.querySelector('#usoGo'); const err = d.querySelector('#usoErr');
-  const ler = () => US.conferir({ nome: nome.value, telefone: tel.value, email: mail.value, aceite: ac ? ac.checked : null });
+  const nome = d.querySelector('#usoNome'); const tel = d.querySelector('#usoTel'); const mail = d.querySelector('#usoEmail'); const cpf = d.querySelector('#usoCpf'); const ac = d.querySelector('#usoAceite'); const go = d.querySelector('#usoGo'); const err = d.querySelector('#usoErr');
+  const ler = () => US.conferir({ nome: nome.value, telefone: tel.value, email: mail.value, cpf: cpf.value, aceite: ac ? ac.checked : null });
   const atualiza = () => { go.disabled = !ler().ok; };
+  const erro = (t) => { err.textContent = t; err.hidden = !t; };
+  const libera = () => { go.disabled = false; go.textContent = 'Continuar'; };
+  // CPF em outra conta (06/12/2026): aviso e mensagem ao André, que confere e libera o CPF pelo painel; dá para corrigir o CPF e continuar
+  const caixa = d.querySelector('#usoMsg'); const mtxt = d.querySelector('#usoMsgTxt'); const mgo = d.querySelector('#usoMsgGo'); const mst = d.querySelector('#usoMsgSt');
+  const conflito = () => { erro(US.TEXTO_CPF_CONTA); caixa.hidden = false; caixa.scrollIntoView?.({ block: 'nearest' }); };
+  mgo.addEventListener('click', async () => {
+    const texto = mtxt.value.trim(); const diz = (t) => { mst.textContent = t; mst.hidden = false; };
+    if (!texto) { diz('Escreva a mensagem.'); return; }
+    mgo.disabled = true; const r = await US.pedir(US.carga('mensagem', { id: US.ler().id, texto, nome: nome.value, email: mail.value, ...usoCtx() })); mgo.disabled = false;
+    if (r?.ok) { mtxt.value = ''; diz('Mensagem enviada.'); } else if (r?.motivo === 'limite') diz('Limite de mensagens de hoje atingido.');
+    else if (r?.motivo === 'ativo') diz('Toque em Continuar de novo.'); else diz('Sem conexão. Tente de novo.');
+  });
   nome.addEventListener('input', atualiza); mail.addEventListener('input', atualiza); ac?.addEventListener('change', atualiza);
   tel.addEventListener('input', () => { tel.value = US.telefoneBonito(tel.value); atualiza(); });
+  cpf.addEventListener('input', () => { cpf.value = US.cpfBonito(cpf.value); atualiza(); });
   atualiza();
+  let forca = false; // a planilha pediu a confirmação mesmo com o e-mail de sempre (a linha dela estava sem e-mail)
+  let confirmado = ''; // e-mail já confirmado nesta tela (a planilha guarda a confirmação 30 minutos): corrigir o CPF não pede outro código
+  if (aviso === 'cpfconta') conflito();
   go.addEventListener('click', async () => {
-    const c = ler(); if (!c.ok) { err.textContent = Object.values(c.erros)[0]; err.hidden = false; return; }
-    go.disabled = true; go.textContent = 'Enviando…';
-    p.name = c.nome; p.phone = c.telefone; p.email = c.email; S.save(); // o perfil passa a ser o lugar desses dados
-    await US.cadastrar({ nome: c.nome, telefone: c.telefone, email: c.email, ...usoCtx() }); // sem internet fica pendente e segue: o envio é refeito nas próximas aberturas
+    const c = ler(); if (!c.ok) { erro(Object.values(c.erros)[0]); return; }
+    go.disabled = true; go.textContent = 'Enviando…'; erro('');
+    let e = US.ler(); if (!e.id) { e = { ...e, id: US.novoId() }; US.guardar(e); } // o código da instalação nasce aqui: o código do e-mail vai para ela
+    // e-mail novo (ou diferente do que a planilha já tem): confirma com o código antes do cadastro
+    if (forca || (c.email !== US.emailNaPlanilha(e) && c.email !== confirmado)) {
+      const r = await usoCodigo(c.email);
+      if (r === 'bloqueado') { usoBarrar(); return; }
+      if (r !== 'ok') { libera(); return; }
+      confirmado = c.email; forca = false;
+    }
+    p.name = c.nome; p.phone = c.telefone; p.email = c.email; S.save(); // o perfil passa a ser o lugar desses dados (o CPF fica só na chave de uso)
+    const n = await US.cadastrar({ nome: c.nome, telefone: c.telefone, email: c.email, cpf: c.cpf, ...usoCtx() }); // sem internet fica pendente e segue
+    if (n.recusa === 'bloqueado') { bloqueioTela(); return; }
+    if (n.recusa === 'cpf') { erro(US.ERRO.cpf); libera(); return; }
+    if (n.recusa === 'cpfconta') { conflito(); libera(); return; }
+    if (n.recusa === 'preso') { erro(US.TEXTO_PRESO); libera(); return; }
+    if (n.recusa === 'email') { forca = true; confirmado = ''; erro('Confirme o e-mail de novo.'); US.guardar({ ...US.ler(), pend: null }); libera(); return; }
     d.remove(); syncWelcome(); usoIniciar(); rerender();
   });
-  setTimeout(() => (nome.value ? (US.nomeOk(nome.value) ? (US.telefoneOk(tel.value) ? mail : tel) : nome) : nome).focus(), 50);
+  setTimeout(() => (soCpf ? cpf : nome.value ? (US.nomeOk(nome.value) ? (US.telefoneOk(tel.value) ? (US.emailOk(mail.value) ? cpf : mail) : tel) : nome) : nome).focus(), 50);
 }
-if (US.endereco()) { if (US.precisaCadastro(US.ler(), st.body?.profile)) usoGate(); else usoIniciar(); }
+if (US.endereco()) { if (usoBloqueado()) bloqueioTela(); else usoEntrar(); usoSituacao(); }
 checaVersao(); // aviso de versão nova (só Android; com o cadastro de uso na tela, avisa na próxima abertura)
 // Tocar num lembrete leva à tela que ele avisa (26/11/2026): treino, cume... (avisos.js ROTA). Vale com o app aberto, em segundo plano ou fechado.
 N.aoTocarLembrete((rota) => {

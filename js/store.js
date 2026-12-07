@@ -140,6 +140,9 @@ function migrate(s) {
   // campos: as badges são preenchidas pelo app a partir do histórico e a meta de hoje vale para as semanas passadas.
   if (!s.badges || typeof s.badges !== 'object' || Array.isArray(s.badges)) s.badges = {};
   if (!Array.isArray(s.goalLog) || !s.goalLog.length) s.goalLog = [{ from: 0, goal: Math.max(1, +s.settings.weekGoal || 4) }];
+  // Peso dos auxiliares (06/12/2026): quando este aparelho passou da conta antiga (auxiliar 0,5) para os pesos por exercício. As
+  // semanas de desafio que começaram antes continuam com a conta antiga (js/challenges.js): nenhum XP ganho some.
+  if (!Number.isFinite(s.auxDesde)) s.auxDesde = Date.now();
   return s;
 }
 
@@ -180,7 +183,7 @@ export const BACKUP_GROUPS = [
   { key: 'sessions', label: 'Histórico de treinos', hint: 'todos os treinos feitos, com séries, cargas e recordes, as badges ganhas e a meta de cada semana', fields: ['sessions', 'trash', 'badges', 'goalLog', 'cumes', 'pedras'] }, // cumes: coleção de imagens do Início (docs/rotina-sugerida.md); pedras: pedras do Wod (js/pedras.js)
   { key: 'routines', label: 'Rotinas e agenda da semana', hint: 'rotinas criadas, importadas e Wods, e os dias da agenda', fields: ['routines', 'agenda', 'subida', 'livre'] }, // subida: a rotina sugerida aceita (js/subida.js); livre: treino livre em montagem (25/11/2026)
   { key: 'body', label: 'Corpo, medidas e perfil', hint: 'medidas, pesos, perfil, avatar e calibração do corpo 3D', fields: ['body'] },
-  { key: 'challenges', label: 'Desafios da semana', hint: 'desafios guardados por semana', fields: ['challenges'] },
+  { key: 'challenges', label: 'Desafios da semana', hint: 'desafios guardados por semana', fields: ['challenges', 'auxDesde'] }, // auxDesde: até quando os desafios usam a conta antiga
   { key: 'favnotes', label: 'Favoritos e anotações', hint: 'exercícios favoritos e suas notas', fields: ['fav', 'notes', 'noteLog'] },
   { key: 'settings', label: 'Configurações', hint: 'equipamento, descanso, anilhas, tema e preferências', fields: ['settings'] },
 ];

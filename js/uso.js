@@ -47,24 +47,60 @@ export function telefoneBonito(s) {
 export const emailLimpo = (s) => String(s ?? '').trim().toLowerCase().slice(0, 80);
 /** O e-mail serve? algo@dominio.xx (só a forma; o app não confere se a caixa existe). */
 export const emailOk = (s) => /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)*\.[^\s@.]{2,}$/.test(emailLimpo(s));
+/* CPF (05/12/2026, bloqueio de usuários): serve só para impedir que quem foi bloqueado ou deletado volte com outra conta. */
+/** Só os dígitos do CPF, no máximo 11. */
+export const cpfLimpo = (s) => String(s ?? '').replace(/\D/g, '').slice(0, 11);
+/** CPF com os dígitos verificadores certos; 11 dígitos iguais (111.111.111-11) não valem. */
+export function cpfOk(s) {
+  const t = String(s ?? '').replace(/\D/g, '');
+  if (t.length !== 11 || /^(\d)\1{10}$/.test(t)) return false;
+  for (const k of [9, 10]) {
+    let soma = 0; for (let i = 0; i < k; i++) soma += Number(t[i]) * (k + 1 - i);
+    if ((soma * 10) % 11 % 10 !== Number(t[k])) return false;
+  }
+  return true;
+}
+/** "123.456.789-09" enquanto a pessoa digita. */
+export function cpfBonito(s) {
+  const d = cpfLimpo(s);
+  return [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9)].filter(Boolean).join('.') + (d.length > 9 ? `-${d.slice(9)}` : '');
+}
+/** Aviso de privacidade que fica junto do campo de CPF (texto da especificação). */
+export const AVISO_CPF = 'O CPF serve só para impedir cadastros repetidos. Ele fica na planilha do Ascent, que só o administrador vê.';
+/** Título da tela de bloqueio (texto exato da especificação). */
+export const TITULO_BLOQUEIO = 'Seu acesso foi bloqueado. Entre em contato para esclarecimentos';
+/** CPF preso ao e-mail (06/12/2026, decisão do André): um CPF, uma conta; o e-mail da conta com CPF só o André troca. */
+export const TEXTO_CPF_CONTA = 'Este CPF já está em outra conta. Fale com o administrador.';
+export const TEXTO_PRESO = 'Para trocar o e-mail, fale com o administrador.';
+
 /** Mensagem de cada campo que não serve (a mesma no cadastro e no Perfil). */
-export const ERRO = { nome: 'Escreva o seu nome.', telefone: 'Escreva o telefone com DDD, por exemplo (11) 91234-5678.', email: 'Escreva o seu melhor e-mail, por exemplo nome@email.com.' };
-/** Os três campos juntos: { ok, nome, telefone, email, erros: { nome?, telefone?, email?, aceite? } }. `aceite: null` = não pedir (quem já aceitou antes). */
-export function conferir({ nome, telefone, email, aceite }) {
+export const ERRO = { nome: 'Escreva o seu nome.', telefone: 'Escreva o telefone com DDD, por exemplo (11) 91234-5678.', email: 'Escreva o seu melhor e-mail, por exemplo nome@email.com.', cpf: 'Confira o CPF.' };
+/**
+ * Os campos juntos: { ok, nome, telefone, email, cpf, erros: { nome?, telefone?, email?, cpf?, aceite? } }. `aceite: null` = não pedir (quem já aceitou antes).
+ * O CPF só é conferido quando vem (`cpf` undefined = a tela não o pede).
+ */
+export function conferir({ nome, telefone, email, cpf, aceite }) {
   const erros = {};
   if (!nomeOk(nome)) erros.nome = ERRO.nome;
   if (!telefoneOk(telefone)) erros.telefone = ERRO.telefone;
   if (!emailOk(email)) erros.email = ERRO.email;
+  if (cpf !== undefined && !cpfOk(cpf)) erros.cpf = ERRO.cpf;
   if (aceite === false || aceite === undefined) erros.aceite = 'Marque que você está de acordo.';
-  return { ok: !Object.keys(erros).length, nome: nomeLimpo(nome), telefone: telefoneLimpo(telefone), email: emailLimpo(email), erros };
+  return { ok: !Object.keys(erros).length, nome: nomeLimpo(nome), telefone: telefoneLimpo(telefone), email: emailLimpo(email), cpf: cpfLimpo(cpf), erros };
 }
 
 /** Os três dados que moram no perfil (profile.name, profile.phone, profile.email), já limpos. */
 export const dadosDoPerfil = (p) => ({ nome: nomeLimpo(p?.name), telefone: telefoneLimpo(p?.phone), email: emailLimpo(p?.email) });
 /** O perfil tem os três, todos válidos? */
 export const perfilCompleto = (p) => { const d = dadosDoPerfil(p); return nomeOk(d.nome) && telefoneOk(d.telefone) && emailOk(d.email); };
-/** Texto que identifica os três dados (para saber se a planilha já recebeu a versão de agora). */
-export const assinatura = (d) => `${nomeLimpo(d?.nome)}|${telefoneLimpo(d?.telefone)}|${emailLimpo(d?.email)}`;
+/** Texto que identifica os três dados, e o CPF quando há (para saber se a planilha já recebeu a versão de agora). */
+export const assinatura = (d) => `${nomeLimpo(d?.nome)}|${telefoneLimpo(d?.telefone)}|${emailLimpo(d?.email)}${cpfOk(d?.cpf) ? `|${cpfLimpo(d.cpf)}` : ''}`;
+/** O e-mail que a planilha já tem desta instalação ('' se nenhum): outro e-mail precisa do código de confirmação. */
+export const emailNaPlanilha = (e) => String(e?.sig || '').split('|')[2] || '';
+/** O e-mail desta instalação está preso ao CPF (cadastro feito, com CPF): no Perfil não se troca. */
+export const emailPreso = (e) => !!e?.ok && cpfOk(e?.cpf);
+/** O André trocou o e-mail na planilha (status trouxe o novo): a assinatura passa a ter o e-mail novo, o resto igual. */
+export function comEmailDaPlanilha(e, email) { const p = String(e?.sig || '').split('|'); if (p.length < 3) return e; p[2] = emailLimpo(email); return { ...e, sig: p.join('|') }; }
 /** O cadastro é obrigatório quando o recurso está ligado (os campos do Perfil não podem ficar vazios). */
 export const obrigatorio = (url = endereco()) => !!url;
 
@@ -75,18 +111,27 @@ export function novoId(rnd = Math.random) {
   return `${h()}${h()}-${h()}-${h()}-${h()}-${h()}${h()}${h()}`;
 }
 
-export const EVENTOS = ['cadastro', 'abriu', 'ativo', 'saiu', 'treinou'];
+export const EVENTOS = ['cadastro', 'abriu', 'ativo', 'saiu', 'treinou', 'codigo', 'confirmar', 'status', 'mensagem'];
+/** Mensagem de quem está bloqueado: no máximo 1000 caracteres (o mesmo limite do script da planilha). */
+export const MSG_MAX = 1000;
 /** Segundos inteiros de 0 a 600 (um aviso não leva mais que isso). */
 const seg_ = (n) => Math.max(0, Math.min(600, Math.round(Number(n) || 0)));
 /**
- * O que é enviado a cada evento. Só `cadastro` leva nome, telefone e e-mail. `ativo` e `saiu` levam também os segundos desde o aviso anterior
- * com o app na tela (`tela`) e em segundo plano (`fundo`). `treinou` não leva nada além do comum: só o fato de que um treino foi finalizado
- * (nenhum exercício, série, carga ou duração). Nada além disto sai do aparelho.
+ * O que é enviado a cada evento. Só `cadastro` leva nome, telefone, e-mail e CPF (o CPF só no app novo, 05/12/2026). `ativo` e `saiu` levam
+ * também os segundos desde o aviso anterior com o app na tela (`tela`) e em segundo plano (`fundo`). `treinou` não leva nada além do comum:
+ * só o fato de que um treino foi finalizado (nenhum exercício, série, carga ou duração).
+ * Bloqueio (05/12/2026): `codigo` leva o e-mail (para receber o código), `confirmar` o e-mail e o código digitado, `status` o e-mail do
+ * Perfil (06/12/2026: se o André o trocou, a resposta traz o novo),
+ * `mensagem` o texto escrito na tela de bloqueio, com o nome e o e-mail do Perfil. Nada além disto sai do aparelho.
  */
-export function carga(evento, { id, versao, plataforma, nome, telefone, email, tela, fundo }, chave = USO_CHAVE) {
+export function carga(evento, { id, versao, plataforma, nome, telefone, email, cpf, tela, fundo, codigo, texto }, chave = USO_CHAVE) {
   if (!EVENTOS.includes(evento)) throw new Error(`evento desconhecido: ${evento}`);
   const o = { chave, id, evento, versao: String(versao || ''), plataforma: plataforma || 'web' };
-  if (evento === 'cadastro') { o.nome = nomeLimpo(nome); o.telefone = telefoneLimpo(telefone); o.email = emailLimpo(email); }
+  if (evento === 'cadastro') { o.nome = nomeLimpo(nome); o.telefone = telefoneLimpo(telefone); o.email = emailLimpo(email); if (cpfOk(cpf)) o.cpf = cpfLimpo(cpf); }
+  if (evento === 'codigo') o.email = emailLimpo(email);
+  if (evento === 'status' && email) o.email = emailLimpo(email);
+  if (evento === 'confirmar') { o.email = emailLimpo(email); o.codigo = String(codigo ?? '').replace(/\D/g, '').slice(0, 6); }
+  if (evento === 'mensagem') { o.texto = String(texto ?? '').trim().slice(0, MSG_MAX); o.nome = nomeLimpo(nome); o.email = emailLimpo(email); }
   if ((evento === 'ativo' || evento === 'saiu') && (tela !== undefined || fundo !== undefined)) { o.tela = seg_(tela); o.fundo = seg_(fundo); }
   return o;
 }
@@ -113,19 +158,31 @@ export function estadoDe(raw) {
   let o = null; try { o = raw ? JSON.parse(raw) : null; } catch { o = null; }
   if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
   const pend = o.pend && typeof o.pend === 'object' && o.pend.evento === 'cadastro' && o.pend.id ? o.pend : null;
-  return { id: typeof o.id === 'string' && o.id.length >= 8 ? o.id : '', ok: o.ok === true, pend, sig: typeof o.sig === 'string' ? o.sig : '' };
+  const e = { id: typeof o.id === 'string' && o.id.length >= 8 ? o.id : '', ok: o.ok === true, pend, sig: typeof o.sig === 'string' ? o.sig : '' };
+  // bloqueio (05/12/2026): o CPF (para reenviar o cadastro) e a última situação que a planilha deu; só aparecem quando existem
+  if (cpfOk(o.cpf)) e.cpf = cpfLimpo(o.cpf);
+  if (o.bloq === 'bloqueado' || o.bloq === 'deletado') e.bloq = o.bloq;
+  return e;
 }
 export function ler() { try { return estadoDe(localStorage.getItem(KEY)); } catch { return estadoDe(null); } }
-export function guardar(e) { try { localStorage.setItem(KEY, JSON.stringify({ id: e.id, ok: !!e.ok, pend: e.pend || null, sig: e.sig || '' })); return true; } catch { return false; } }
+export function guardar(e) {
+  const o = { id: e.id, ok: !!e.ok, pend: e.pend || null, sig: e.sig || '' };
+  if (cpfOk(e.cpf)) o.cpf = cpfLimpo(e.cpf);
+  if (e.bloq === 'bloqueado' || e.bloq === 'deletado') o.bloq = e.bloq;
+  try { localStorage.setItem(KEY, JSON.stringify(o)); return true; } catch { return false; }
+}
+/** Grava a situação que a planilha deu ('bloqueado', 'deletado'; qualquer outra coisa apaga a marca). Sem internet, vale a última gravada. */
+export function marcarSituacao(sit, opts = {}) { const e = estado_({ ...(opts.estado || ler()), bloq: sit }); (opts.guardar || guardar)(e); return e; }
 /**
- * A tela de cadastro tem de aparecer? Com o recurso ligado: quando ainda não houve cadastro neste aparelho, ou quando o perfil está sem
- * algum dos três dados (instalação de antes do e-mail, backup restaurado, perfil esvaziado): ninguém usa o app com esses campos vazios.
+ * A tela de cadastro tem de aparecer? Com o recurso ligado: quando ainda não houve cadastro neste aparelho, quando o perfil está sem
+ * algum dos três dados (instalação de antes do e-mail, backup restaurado, perfil esvaziado) ou, desde 05/12/2026, sem o CPF neste aparelho
+ * (quem se cadastrou antes do bloqueio de usuários): ninguém usa o app com esses campos vazios.
  */
-export const precisaCadastro = (e, perfil, url = endereco()) => !!url && (!perfilCompleto(perfil) || (!e.ok && !e.pend));
+export const precisaCadastro = (e, perfil, url = endereco()) => !!url && (!perfilCompleto(perfil) || (!e.ok && !e.pend) || !cpfOk(e.cpf));
 /** O perfil mudou desde o último envio (ou o envio ficou pendente com dados de antes)? Então é preciso mandar o cadastro de novo. */
 export function precisaReenviar(e, perfil, url = endereco()) {
   if (!url || !perfilCompleto(perfil) || (!e.ok && !e.pend) || !e.id) return false;
-  return assinatura(dadosDoPerfil(perfil)) !== (e.pend ? assinatura(e.pend) : e.sig);
+  return assinatura({ ...dadosDoPerfil(perfil), cpf: e.cpf }) !== (e.pend ? assinatura(e.pend) : e.sig);
 }
 
 /* ---------- envio ---------- */
@@ -140,21 +197,54 @@ export async function enviar(corpo, { url = endereco(), fetcher = globalThis.fet
 }
 
 /**
- * Registra o cadastro (primeiro envio ou atualização depois de mudar o perfil): guarda como pendente, tenta enviar e, se saiu, marca
- * como enviado. Se não saiu (sem internet), a pessoa segue usando o app e o envio é refeito nas próximas aberturas. Devolve o estado novo.
- * `ok` continua verdadeiro numa atualização que ainda não saiu: a pessoa já estava cadastrada.
+ * Envia um evento cuja resposta o app lê (05/12/2026: cadastro, codigo, confirmar, status, mensagem), em modo `cors`: o Google responde de
+ * googleusercontent.com com Access-Control-Allow-Origin: *. Devolve o JSON da planilha ({ ok, motivo?, situacao? }) ou null (sem internet,
+ * sem endereço, resposta que não se lê). O script antigo responde só "ok": para o cadastro isso quer dizer gravado.
  */
-export async function cadastrar({ nome, telefone, email, versao, plataforma }, opts = {}) {
-  const atual = opts.estado || ler(); const id = atual.id || novoId();
-  const pend = carga('cadastro', { id, versao, plataforma, nome, telefone, email });
-  let e = { id, ok: !!atual.ok, pend, sig: atual.sig || '' }; (opts.guardar || guardar)(e);
-  if (await enviar(pend, opts)) { e = { id, ok: true, pend: null, sig: assinatura(pend) }; (opts.guardar || guardar)(e); }
+export async function pedir(corpo, { url = endereco(), fetcher = globalThis.fetch?.bind(globalThis) } = {}) {
+  if (!url || !fetcher) return null;
+  try {
+    const r = await fetcher(url, { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) });
+    if (!r || r.ok === false || typeof r.text !== 'function') return null;
+    const t = (await r.text()).trim();
+    if (t === 'ok') return corpo.evento === 'cadastro' ? { ok: true } : null;
+    const o = JSON.parse(t); return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+  } catch { return null; }
+}
+
+/** O estado só com os campos que existem (cpf e bloq aparecem só quando há). */
+const estado_ = (o) => estadoDe(JSON.stringify(o));
+/**
+ * O que fazer com a resposta da planilha a um cadastro (`pend`): gravado = enviado; recusado por 'bloqueado' = marca de bloqueio (e o
+ * pendente sai); 'cpf' = o CPF guardado sai (a tela de cadastro pede de novo); 'email' = o e-mail precisa do código (o pendente fica);
+ * sem resposta ou outro erro = continua pendente. O estado devolvido traz `recusa` (não guardado) quando a planilha recusou.
+ */
+function aplicar_(e, pend, r, opts) {
+  const g = opts.guardar || guardar;
+  if (r?.ok === true) { const n = estado_({ id: e.id, ok: true, pend: null, sig: assinatura(pend), cpf: pend.cpf || e.cpf }); g(n); return n; }
+  if (r?.motivo === 'bloqueado') { const n = estado_({ ...e, pend: null, bloq: 'bloqueado' }); g(n); return { ...n, recusa: 'bloqueado' }; }
+  if (r?.motivo === 'cpf') { const n = estado_({ ...e, pend: null, cpf: '' }); g(n); return { ...n, recusa: 'cpf' }; }
+  if (r?.motivo === 'email') return { ...e, recusa: 'email' };
+  // CPF de outra conta: o CPF digitado sai daqui (a tela de cadastro pede de novo); e-mail ou CPF de conta com CPF não troca
+  if (r?.motivo === 'cpfconta') { const n = estado_({ ...e, pend: null, cpf: '' }); g(n); return { ...n, recusa: 'cpfconta' }; }
+  if (r?.motivo === 'preso') { const n = estado_({ ...e, pend: null }); g(n); return { ...n, recusa: 'preso' }; }
   return e;
 }
 
-/** Tenta enviar um cadastro que ficou pendente (sem internet na hora). Devolve o estado novo. */
+/**
+ * Registra o cadastro (primeiro envio ou atualização depois de mudar o perfil): guarda como pendente, tenta enviar e lê a resposta.
+ * Sem internet, a pessoa segue usando o app e o envio é refeito nas próximas aberturas. Devolve o estado novo (com `recusa` se recusado).
+ * `ok` continua verdadeiro numa atualização que ainda não saiu: a pessoa já estava cadastrada. `cpf` vazio = o CPF já guardado.
+ */
+export async function cadastrar({ nome, telefone, email, cpf, versao, plataforma }, opts = {}) {
+  const atual = opts.estado || ler(); const id = atual.id || novoId(); const c = cpfOk(cpf) ? cpfLimpo(cpf) : atual.cpf;
+  const pend = carga('cadastro', { id, versao, plataforma, nome, telefone, email, cpf: c });
+  const e = estado_({ id, ok: !!atual.ok, pend, sig: atual.sig || '', cpf: c, bloq: atual.bloq }); (opts.guardar || guardar)(e);
+  return aplicar_(e, pend, await pedir(pend, opts), opts);
+}
+
+/** Tenta enviar um cadastro que ficou pendente (sem internet na hora). Devolve o estado novo (com `recusa` se recusado). */
 export async function reenviar(e, opts = {}) {
   if (!e.pend) return e;
-  if (!(await enviar(e.pend, opts))) return e;
-  const novo = { id: e.id, ok: true, pend: null, sig: assinatura(e.pend) }; (opts.guardar || guardar)(novo); return novo;
+  return aplicar_(e, e.pend, await pedir(e.pend, opts), opts);
 }
