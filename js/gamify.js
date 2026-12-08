@@ -271,15 +271,23 @@ const ROMAN = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [9
 const roman = (n) => ROMAN.reduce((out, [v, r]) => { while (n >= v) { out += r; n -= v; } return out; }, '');
 // Conjunto B, guerreiros e mitologia: opcional, liberado no nível 10 (André, 21/11/2026; antes, junto com o acabamento Ouro;
 // a trava fica em progress.js, currentTitleSet).
+// `fem`: os mesmos níveis no feminino, para quem tem o Avatar feminino (profile.sex 'F'; lista aprovada pelo André em 07/12/2026).
 export const TITLE_SETS = {
-  a: { id: 'a', nome: 'Gíria de academia', names: TITLES },
-  b: { id: 'b', nome: 'Guerreiros e mitologia', names: ['Aprendiz', 'Recruta', 'Escudeiro', 'Soldado', 'Guerreiro', 'Gladiador',
+  a: { id: 'a', nome: 'Gíria de academia', nomeF: 'Gíria de academia', names: TITLES,
+    fem: ['Matriculada', 'Franga', 'Franga Teimosa', 'Assídua', 'Rata de Academia', 'Marombeira', 'Maromba Raiz', 'Parruda', 'Sarada',
+      'Bombada', 'Casca Grossa', 'Trincada', 'Shape de Respeito', 'Fera', 'Braba', 'Leoa', 'Tanque', 'Monstra', 'Monstra do Rack',
+      'Rainha do Supino', 'Dona da Academia', 'Monstrona', 'Gigante', 'Deusa do Ferro', 'Mãe do Shape', 'Lenda da Academia',
+      'Musa do Ferro', 'Imortal da Maromba', 'Lenda Viva', 'Patrimônio da Academia'] },
+  b: { id: 'b', nome: 'Guerreiros e mitologia', nomeF: 'Guerreiras e mitologia', names: ['Aprendiz', 'Recruta', 'Escudeiro', 'Soldado', 'Guerreiro', 'Gladiador',
     'Espartano', 'Centurião', 'Viking', 'Samurai', 'Cavaleiro', 'Paladino', 'Campeão', 'Herói', 'Semideus', 'Ciclope', 'Minotauro',
-    'Golias', 'Sansão', 'Aquiles', 'Perseu', 'Leônidas', 'Ares', 'Thor', 'Atlas', 'Hércules', 'Titã', 'Colosso', 'Olimpiano', 'Zeus'] },
+    'Golias', 'Sansão', 'Aquiles', 'Perseu', 'Leônidas', 'Ares', 'Thor', 'Atlas', 'Hércules', 'Titã', 'Colosso', 'Olimpiano', 'Zeus'],
+    fem: ['Aprendiz', 'Recruta', 'Escudeira', 'Soldada', 'Guerreira', 'Gladiadora', 'Espartana', 'Centuriã', 'Viking', 'Samurai',
+      'Amazona', 'Paladina', 'Campeã', 'Heroína', 'Semideusa', 'Valquíria', 'Boudica', "Joana d'Arc", 'Pentesileia', 'Hipólita',
+      'Brunilda', 'Ártemis', 'Freya', 'Nike', 'Gaia', 'Atena', 'Titânide', 'Imperatriz', 'Olimpiana', 'Hera'] },
 };
-/** Nome do nível n no conjunto `set` (padrão A: 1 = Matriculado). Depois do último nome da lista, o último com II, III... */
-export const levelTitle = (n, set = 'a') => {
-  const L = (TITLE_SETS[set] || TITLE_SETS.a).names; const i = Math.max(1, Math.floor(n) || 1);
+/** Nome do nível n no conjunto `set` (padrão A: 1 = Matriculado), no feminino se `fem`. Depois do último nome da lista, o último com II, III... */
+export const levelTitle = (n, set = 'a', fem = false) => {
+  const T = TITLE_SETS[set] || TITLE_SETS.a; const L = fem ? T.fem : T.names; const i = Math.max(1, Math.floor(n) || 1);
   return i <= L.length ? L[i - 1] : `${L[L.length - 1]} ${roman(i - L.length + 1)}`;
 };
 const titleOf = (n) => levelTitle(n);

@@ -2,6 +2,15 @@
 // Cada APK novo ganha uma entrada aqui (quem gera o APK copia o "O que entrou" do histórico). A entrada com
 // v: 'proxima' vale para a versão do app que estiver instalada; quem gera o APK troca 'proxima' pelo número.
 export const CHANGELOG = [
+  { v: '1.0.29', itens: [
+    'Abertura: no final, o logo sobe e pousa no logo ao lado do "Olá" do Início, em vez de virar o cume da foto. Fica certo com qualquer cume ou pedra.',
+    'Cadastro: cada e-mail vale para uma conta só. Se o seu e-mail já estiver em outra conta, o app avisa e deixa você falar com o administrador.',
+    'O app pode enviar ao André o seu nível, o XP, o acabamento do avatar e as badges que você ganhou. Ele pergunta uma vez, e você muda a escolha em Ajustes > Perfil. Treinos, medidas e fotos continuam só no celular.',
+  ] },
+  { v: '1.0.28', itens: [
+    'Com o Avatar feminino, os nomes de nível saem no feminino: Franga, Marombeira, Rainha do Supino, Mãe do Shape... e, no conjunto liberado no nível 10, Guerreiras e mitologia (Amazona, Valquíria, Atena, Hera).',
+    'Cadastro: se o seu CPF não chegou à planilha, o app pede o CPF de novo ao abrir. Num segundo aparelho com o mesmo CPF, chega um código no seu e-mail.',
+  ] },
   { v: '1.0.27', itens: [
     'Peso na mão conta para o antebraço: afundo, subida no banco, agachamento e panturrilha com halteres, flexão lateral com halter, encolhimento e mais alguns passam a contar a pegada (antebraço) e, quando o halter fica pendurado, um pouco de trapézio. O ombro fica de fora: com os braços pendurados, ele quase não trabalha.',
     'Versão web: com o app aberto, aparece "Versão nova pronta" quando sai uma versão nova. Nunca recarrega sozinho nem no meio do treino.',

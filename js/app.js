@@ -154,7 +154,7 @@ const dstr = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', mo
 const kfmt = (n) => (n >= 1000 ? `${(Math.round(n / 100) / 10).toLocaleString('pt-BR')}k` : String(Math.round(n)));
 const DAY = E.DAY;
 
-const APP_VERSION = '1.0.27'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
+const APP_VERSION = '1.0.29'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
 window.APP_VERSION_BOOT = 'v' + APP_VERSION;
 let st = S.load();
 if (HI.linkRoutines(st.sessions, st.routines)) S.save(); // treinos importados antes (sem rotina) passam a contar como rotina feita
@@ -414,12 +414,13 @@ function openModal(html) {
 const closeModal = () => { const d = $('#dlg'); if (d.open) d.close(); };
 /** Pergunta de sim ou não com a cara do app (02/12/2026, pedido do André: o confirm() do sistema não tem a cara do app). Fica numa folha própria
  *  (#ask), por cima da que estiver aberta. Devolve uma promessa: true no botão principal; false no outro botão, no Esc, no Voltar ou ao tocar fora. */
-let askRes = null;
-function askApp(titulo, texto, { ok = 'Descartar', no = 'Voltar' } = {}) {
+let askRes = null; let askFecha = false;
+// perigo: o botão principal em vermelho (descartar, apagar); fechar: o que vale fechar sem tocar em botão (a janela de conquistas, 07/12/2026, usa null: sem resposta)
+function askApp(titulo, texto, { ok = 'Descartar', no = 'Voltar', perigo = true, fechar = false } = {}) {
   return new Promise((res) => {
-    askEnd(false); askRes = res; const d = $('#ask');
+    askEnd(askFecha); askRes = res; askFecha = fechar; const d = $('#ask');
     $('#askbody').innerHTML = `<h2>${esc(titulo)}</h2><p class="hint">${esc(texto)}</p>
-      <div class="rmud"><button class="btn primary block danger" data-action="ask-ok">${esc(ok)}</button><button class="btn outline block" data-action="ask-no">${esc(no)}</button></div>`;
+      <div class="rmud"><button class="btn primary block${perigo ? ' danger' : ''}" data-action="ask-ok">${esc(ok)}</button><button class="btn outline block" data-action="ask-no">${esc(no)}</button></div>`;
     if (!d.open) d.showModal();
   });
 }
@@ -693,7 +694,10 @@ function xpAll(sessions = st.sessions) {
 /** Conjunto de nomes de nível em uso no nível `lv` (B opcional, liberado junto com o Ouro; 20/11/2026). */
 const titleSet = (lv) => P.currentTitleSet(st.settings.levelNames, lv);
 /** Nível pelo XP e pelos treinos (os dois juntos, revisão de 14/11/2026), com o nome no conjunto escolhido. */
-const levelOf = (all = xpAll()) => { const L = G.levelInfo(all.total, all.treinos); L.title = G.levelTitle(L.level, titleSet(L.level)); return L; };
+/** Nomes de nível no feminino quando o Avatar do perfil é feminino (07/12/2026). */
+const femNames = () => st.body?.profile?.sex === 'F';
+const guerreiros = () => (femNames() ? 'guerreiras' : 'guerreiros');
+const levelOf = (all = xpAll()) => { const L = G.levelInfo(all.total, all.treinos); L.title = G.levelTitle(L.level, titleSet(L.level), femNames()); return L; };
 /** O que falta para o próximo nível, em XP e/ou treinos. */
 const needText = (L) => G.missingText(L.xpMissing, L.trMissing);
 const DIF_N = { leve: 1, medio: 2, dificil: 3 };
@@ -799,13 +803,18 @@ document.body.insertAdjacentHTML('beforeend', BA.DEFS_SVG); // gradientes dos ac
  * Badges com o histórico atual. O que já foi ganho fica guardado em `st.badges` ({ id: data }) e não se perde: nem
  * apagando um treino, nem mudando a meta (decisão do André, 21/11/2026). A meta de cada semana vem de `st.goalLog`.
  */
-function badgesNow() {
+function badgesKept() {
   const list = BD.evaluate(st.sessions, BY_ID, { goal: goalFn(), wodRecords: wodRecs(), plano: SU.valida(st.subida) ? +st.subida.criada : null, trilha: SU.trilhaBadges(subidaNow()) }); /* plano: quem tem uma subida aceita ganha a "Acampamento base", na data do aceite */
   const kept = st.badges; let novo = false;
   for (const b of list) if (b.got && kept[b.id] == null) { kept[b.id] = b.date ?? Date.now(); novo = true; }
   if (novo) S.save();
-  return list.map((b) => { const x = kept[b.id] != null ? { ...b, got: true, val: b.target, date: kept[b.id] } : b;
-    return { ...x, icon: BA.badgeSvg(x, { state: badgeState(x), pct: x.val / x.target, size: 48 }) }; });
+  return list.map((b) => (kept[b.id] != null ? { ...b, got: true, val: b.target, date: kept[b.id] } : b));
+}
+function badgesNow() { return badgesKept().map((x) => ({ ...x, icon: BA.badgeSvg(x, { state: badgeState(x), pct: x.val / x.target, size: 48 }) })); }
+/** Resumo de nível e badges para a planilha do André (07/12/2026, js/uso.js resumoConq): null sem o aceite da pessoa. */
+function conqNow() {
+  if (!US.enviaConq(US.lerConq())) return null;
+  try { const L = levelOf(); return US.resumoConq({ nivel: L.level, xp: L.xp, acab: P.SKIN_ORDER[skinNow().tier], badges: badgesKept() }); } catch { return null; }
 }
 /** Badges que uma lista de treinos dá por si (sem as guardadas em st.badges). */
 function badgesDe(sessions) {
@@ -1155,8 +1164,8 @@ function skinRegra() {
 function levelNamesHtml(level) {
   const cur = titleSet(level); const lvB = P.titleSetLevel('b'); const okB = level >= lvB;
   return `<div class="lvnames"><small class="muted">Nomes dos níveis</small><div class="seg mini">
-    <button class="${cur === 'a' ? 'on' : ''}" data-action="names-set" data-k="a">${G.TITLE_SETS.a.nome}</button>
-    <button class="${cur === 'b' ? 'on' : ''} ${okB ? '' : 'locked'}" data-action="names-set" data-k="b">${okB ? G.TITLE_SETS.b.nome : `${lockIco}Guerreiros · nível ${lvB}`}</button></div></div>`;
+    <button class="${cur === 'a' ? 'on' : ''}" data-action="names-set" data-k="a">${G.TITLE_SETS.a[femNames() ? 'nomeF' : 'nome']}</button>
+    <button class="${cur === 'b' ? 'on' : ''} ${okB ? '' : 'locked'}" data-action="names-set" data-k="b">${okB ? G.TITLE_SETS.b[femNames() ? 'nomeF' : 'nome'] : `${lockIco}${cap(guerreiros())} · nível ${lvB}`}</button></div></div>`;
 }
 
 /** Aviso de que você perdeu um acabamento: aparece uma vez, quando a semana vira (skinWatch). `from` = etapa de antes. */
@@ -1224,16 +1233,16 @@ function ctabNiveis(all, L) {
   const nx = L.level + 1; const nXp = G.xpAt(nx); const nTr = G.treinosAt(nx); const bXp = G.xpAt(L.level); const bTr = G.treinosAt(L.level);
   const pct = (v, a, b) => Math.round(Math.max(0, Math.min(1, (v - a) / Math.max(1, b - a))) * 100);
   const pzLv = Object.keys(prizes).map(Number).filter((n) => n > L.level).sort((a, b) => a - b)[0];
-  const pzTxt = (pz) => [pz.aura ? `Aura ${pz.aura.name}` : '', pz.names ? 'Nomes de guerreiros' : ''].filter(Boolean).join(' + ');
+  const pzTxt = (pz) => [pz.aura ? `Aura ${pz.aura.name}` : '', pz.names ? `Nomes de ${guerreiros()}` : ''].filter(Boolean).join(' + ');
   const ahead = ui.lvAll ? Math.max(5, G.LEVEL_REQ.length - 1 - L.level) : 5; const behind = ui.lvAll ? L.level - 1 : 2;
   const rows = G.levelTable(xp, all.treinos, ahead, behind).map((n) => { const pz = prizes[n.level];
-    return `<div class="lvrow ${n.current ? 'cur' : ''} ${n.reached ? 'done' : ''}"><span class="lvn num-d">${n.level}</span><span class="grow"><b>${G.levelTitle(n.level, set)}</b><small class="muted">${n.at.toLocaleString('pt-BR')} XP · ${n.tr} treinos</small>${pz ? `<small class="lvprize">${pz.aura ? `<i style="background:${pz.aura.color}"></i>` : ''}${pzTxt(pz)}</small>` : ''}</span>
+    return `<div class="lvrow ${n.current ? 'cur' : ''} ${n.reached ? 'done' : ''}"><span class="lvn num-d">${n.level}</span><span class="grow"><b>${G.levelTitle(n.level, set, femNames())}</b><small class="muted">${n.at.toLocaleString('pt-BR')} XP · ${n.tr} treinos</small>${pz ? `<small class="lvprize">${pz.aura ? `<i style="background:${pz.aura.color}"></i>` : ''}${pzTxt(pz)}</small>` : ''}</span>
         <small class="${n.current ? 'acc' : 'muted'}">${n.current ? 'você está aqui' : n.reached ? 'alcançado' : G.missingText(n.missing, n.missingTr)}</small></div>`; }).join('');
   return `${xpTotalCard(all, L)}${heroHtml(false, true, true)}
-    <section class="card lvnext"><div class="row"><span class="grow"><small class="kicker">Próximo nível</small><h3>${nx} · ${G.levelTitle(nx, set)}</h3></span><button class="btn small outline" data-action="share-level">${ic('share')}Compartilhar</button></div>
+    <section class="card lvnext"><div class="row"><span class="grow"><small class="kicker">Próximo nível</small><h3>${nx} · ${G.levelTitle(nx, set, femNames())}</h3></span><button class="btn small outline" data-action="share-level">${ic('share')}Compartilhar</button></div>
       <div class="skinneed"><span>XP</span><div class="xpbar"><i style="width:${pct(xp, bXp, nXp)}%"></i></div><small class="num-d">${xp.toLocaleString('pt-BR')} de ${nXp.toLocaleString('pt-BR')}</small></div>
       <div class="skinneed"><span>Treinos</span><div class="xpbar"><i style="width:${pct(all.treinos, bTr, nTr)}%"></i></div><small class="num-d">${all.treinos} de ${nTr}</small></div>
-      <p class="hint">Precisa ter os dois juntos: o XP e os treinos.${qh('Níveis', `Para subir de nível é preciso ter os dois juntos: o XP e o mínimo de treinos do nível (conta o treino com ${R.minSets} ou mais séries de trabalho). Cada nível tem o seu nome; alguns trazem uma aura nova, e o nível ${P.TITLE_B_LEVEL} libera os nomes de guerreiros. Nível e aura só descem se você excluir um treino, porque o XP dele sai junto (o acabamento do avatar também desce quando falta frequência).`)}</p>
+      <p class="hint">Precisa ter os dois juntos: o XP e os treinos.${qh('Níveis', `Para subir de nível é preciso ter os dois juntos: o XP e o mínimo de treinos do nível (conta o treino com ${R.minSets} ou mais séries de trabalho). Cada nível tem o seu nome; alguns trazem uma aura nova, e o nível ${P.TITLE_B_LEVEL} libera os nomes de ${guerreiros()}. Nível e aura só descem se você excluir um treino, porque o XP dele sai junto (o acabamento do avatar também desce quando falta frequência).`)}</p>
       ${pzLv ? `<p class="lvpz"><small class="kicker">Próximo prêmio</small><span class="lvprize">${prizes[pzLv].aura ? `<i style="background:${prizes[pzLv].aura.color}"></i>` : ''}<b>${pzTxt(prizes[pzLv])}</b> no nível ${pzLv}</span></p>` : ''}</section>
     <section class="card lvpath" data-g="cniv"><div class="row"><h3 class="grow">A subida</h3><small class="muted">${ui.lvAll ? 'todos os níveis' : 'perto de você'}</small></div>
       ${levelNamesHtml(L.level)}
@@ -2761,7 +2770,7 @@ function ajustes(arg = '') {
     ${barCard(s)}
     ${pinCard(s)}${evitaCard()}`;
   // Perfil: veio da tela Corpo e ganhou o nome e "como quer ser chamado"
-  if (atab === 'perfil') return `${head}${C.profileForm()}`;
+  if (atab === 'perfil') return `${head}${C.profileForm()}${usoConqCard()}`;
   // Sobre: tudo recolhido
   if (atab === 'sobre') return `${head}<div class="asobre">
     <details class="card"><summary><b>Créditos</b></summary><p class="hint">Catálogo de exercícios e imagens: projeto free-exercise-db (dados em domínio público, Unlicense). A licença específica das imagens não foi confirmada; uso pessoal. Nomes em português traduzidos para este app.</p>
@@ -3384,7 +3393,7 @@ function doFinish() {
  * Texto do prêmio de nível guardado no treino (`fin.prize`): "a aura verde", "a aura laranja e os nomes de guerreiros".
  * Treinos de antes de 21/11/2026 guardaram também um acabamento, que hoje não é prêmio de nível e fica de fora.
  */
-const prizeText = (p) => (!p ? '' : [p.aura ? `a aura ${p.aura}` : '', p.names ? 'os nomes de guerreiros' : ''].filter(Boolean).join(' e '));
+const prizeText = (p) => (!p ? '' : [p.aura ? `a aura ${p.aura}` : '', p.names ? `os nomes de ${guerreiros()}` : ''].filter(Boolean).join(' e '));
 /** Acabamento novo guardado no treino (`fin.skin`), como objeto de P.SKINS. */
 const finSkin = (f) => (f.skin && Object.hasOwn(P.SKINS, f.skin.id) ? P.SKINS[f.skin.id] : null);
 /** Linha de ação do acabamento novo no resumo do treino: já em uso, botão para usar, ou nada (se você já o perdeu). */
@@ -4096,7 +4105,7 @@ const actions = {
   // nomes de nível (20/11/2026): o A é o padrão e não fica guardado; o B só a partir do nível 10 (21/11/2026)
   'names-set'(b) {
     const lv = levelOf().level; const lvB = P.titleSetLevel('b');
-    if (b.dataset.k === 'b' && lv < lvB) { toast(`Os nomes de guerreiros saem no nível ${lvB}.`); return; }
+    if (b.dataset.k === 'b' && lv < lvB) { toast(`Os nomes de ${guerreiros()} saem no nível ${lvB}.`); return; }
     if (b.dataset.k === 'b') st.settings.levelNames = 'b'; else delete st.settings.levelNames;
     S.save(); rerender();
   },
@@ -4767,7 +4776,7 @@ Object.assign(actions, CAD.actions);
 
 /* ---------- eventos ---------- */
 
-$('#ask').addEventListener('close', () => { if (!$('#ask').open) askEnd(false); }); // fechou sem responder (Esc, fora, Voltar): vale como não
+$('#ask').addEventListener('close', () => { if (!$('#ask').open) askEnd(askFecha); }); // fechou sem responder (Esc, fora, Voltar): vale como não (ou o `fechar` da pergunta)
 $('#dlg').addEventListener('close', () => { if ($('#dlg').open) return; // o evento 'close' chega depois; se o popup já foi reaberto (ex.: Criar > Por músculos), não desmonta o corpo novo
   const back = shareCtx?.back; if (back) { shareCtx = null; openFinCard(back); return; } // saiu do compartilhar (concluiu, cancelou ou voltou): volta ao card de conclusão
   const fv = finVolta; finVolta = null;
@@ -4805,6 +4814,7 @@ document.addEventListener('change', (e) => {
   if (t.id === 'mine') { lib.mine = t.checked; lib.limit = 60; $('#list').innerHTML = exList(lib, 'open-ex', lib.limit); return; }
   if (t.id === 'autorest') { st.settings.autoRest = t.checked; S.save(); return; }
   if (t.id === 'celsound') { st.settings.celebrateSound = t.checked; S.save(); if (t.checked) N.chime(); return; }
+  if (t.id === 'usoconq') { US.guardarConq(t.checked ? 'sim' : 'nao'); toast(t.checked ? 'Nível e conquistas vão ao André' : 'Nível e conquistas não são mais enviados'); return; }
   if (t.dataset.av) { // chave de um lembrete do Android: ligar pede a permissão de notificação (o toque autoriza a pergunta)
     st.settings.avisos = { ...AV.cfgDe(st.settings.avisos), [t.dataset.av]: t.checked }; S.save();
     if (t.checked && N.temLembretes()) N.pedirLembretes().then((ok) => { if (!ok) toast(N.ios ? 'O iPhone está bloqueando as notificações do Ascent Fitness. Libere em Ajustes > Notificações > Ascent Fitness.' : 'O Android está bloqueando as notificações do Ascent Fitness. Libere em Configurações > Apps > Ascent Fitness > Notificações.'); avisosNow(); });
@@ -5096,22 +5106,45 @@ async function usoIniciar() {
   if (usoRodando) return; usoRodando = true;
   const ctx = usoCtx(); let e = await US.reenviar(US.ler());
   if (e.recusa === 'bloqueado') { usoRodando = false; bloqueioTela(); return; } // o cadastro pendente foi recusado: e-mail ou telefone proibido
-  if (e.recusa === 'cpfconta') { usoRodando = false; usoGate('cpfconta'); return; } // o CPF já é de outra conta: a tela de cadastro pede outro
+  if (e.recusa === 'cpfconta' || e.recusa === 'emailconta') { usoRodando = false; usoGate(e.recusa); return; } // o CPF ou o e-mail já é de outra conta: a tela de cadastro pede outro
   if (e.recusa === 'email' || e.recusa === 'preso') usoRecusa(e); // confirmação do e-mail vencida; e-mail preso ao CPF
   if (!e.id) return;
   await usoSincronizar(); // o perfil mudou desde o último envio (por exemplo, um backup restaurado): a planilha recebe a versão de agora
   // bloqueado (05/12/2026): nada de avisos de uso; a planilha os ignoraria de qualquer jeito
-  const ev = (t, o) => (usoBloqueado() ? Promise.resolve(false) : US.enviar(US.carga(t, { id: e.id, ...ctx }), o));
+  const ev = (t, o) => (usoBloqueado() ? Promise.resolve(false) : US.enviar(US.carga(t, { id: e.id, ...ctx, conq: t === 'abriu' || t === 'treinou' ? conqNow() : null }), o));
   // tempo aberto (27/11/2026): os segundos desde o aviso anterior, separados em "na tela" e "em segundo plano", vão junto de "ativo" e "saiu"
   const fundoJa = () => document.visibilityState === 'hidden'; const tempo = US.novoTempo(Date.now(), fundoJa());
   const evTempo = (t, o) => { US.acumular(tempo, Date.now(), fundoJa()); return usoBloqueado() ? Promise.resolve(false) : US.enviar(US.carga(t, { id: e.id, ...ctx, ...US.retirar(tempo) }), o); };
   usoTreinou = () => ev('treinou');
   let timer = null; const ligar = () => { clearInterval(timer); timer = setInterval(() => evTempo('ativo'), US.PING_MS); };
   ev('abriu'); ligar();
+  usoPerguntarConq(); // quem aceitou o aviso antigo: a janela "O que o app envia mudou" (07/12/2026)
   // 27/11/2026 (pedido do André): "online" é o app aberto no celular, não só na tela. Ir para o fundo (tela apagada, outro app, treino rolando)
   // NÃO manda "saiu" nem para o aviso de minuto em minuto: o WebView do Capacitor segue com os temporizadores. "saiu" só quando o app fecha de vez.
   document.addEventListener('visibilitychange', () => { US.acumular(tempo, Date.now(), fundoJa()); if (!fundoJa()) { evTempo('ativo'); ligar(); } });
   window.addEventListener('pagehide', () => evTempo('saiu', { keepalive: true }));
+}
+/**
+ * Nível e badges (07/12/2026, docs/especificacao-conquistas.md do Ascent Painel): quem aceitou o aviso antigo vê, uma vez, "O que o app envia
+ * mudou". Concordo = envia o resumo a partir do próximo aviso; "Não enviar conquistas" = nunca envia (muda em Ajustes > Perfil); fechar a janela
+ * não é resposta: não envia e pergunta de novo na próxima abertura. Espera a vinheta de abertura sair, como o "O que mudou".
+ */
+function usoPerguntarConq() {
+  let tries = 0;
+  const abre = () => {
+    if (!US.obrigatorio() || !US.perguntarConq(US.ler(), US.lerConq()) || $('#usogate') || $('#bloqueio')) return;
+    // espera a vinheta e a folha que estiver aberta (O que mudou, Versão nova): não pergunta por cima de outra coisa; desistindo, pergunta na próxima abertura
+    if (document.getElementById('intro') || $('#dlg').open || $('#ask').open) { if (tries++ < 300) setTimeout(abre, 400); return; }
+    askApp(US.TITULO_CONQ_MUDOU, US.TEXTO_CONQ_MUDOU, { ok: 'Concordo', no: 'Não enviar conquistas', perigo: false, fechar: null })
+      .then((r) => { if (r === true) US.guardarConq('sim'); else if (r === false) US.guardarConq('nao'); });
+  };
+  abre();
+}
+/** Ajustes > Perfil: o interruptor de enviar nível e conquistas (só para quem tem cadastro na planilha). */
+function usoConqCard() {
+  if (!US.obrigatorio() || !US.ler().ok) return '';
+  return `<section class="card" id="cconq"><label class="toggle"><input type="checkbox" id="usoconq" ${US.enviaConq(US.lerConq()) ? 'checked' : ''}> Enviar nível e conquistas ao André</label>
+    <p class="hint">Nível, XP, acabamento do avatar e as badges que você ganhou, com a data de cada uma. Treinos, medidas e fotos não saem do celular.</p></section>`;
 }
 /** Manda à planilha o cadastro de novo quando nome, telefone ou e-mail do perfil mudaram (ou o envio anterior ficou pendente com dados de antes). */
 let usoEnviando = Promise.resolve();
@@ -5129,7 +5162,7 @@ function usoSincronizar() {
 function usoRecusa(n) {
   if (n.recusa === 'bloqueado') bloqueioTela();
   else if (n.recusa === 'email') usoReconfirmar(n.pend.email);
-  else if (n.recusa === 'cpfconta') usoGate('cpfconta');
+  else if (n.recusa === 'cpfconta' || n.recusa === 'emailconta') usoGate(n.recusa);
   else if (n.recusa === 'preso') { // e-mail preso ao CPF (06/12/2026): o Perfil volta ao e-mail que a planilha tem
     const p = st.body?.profile; const em = US.emailNaPlanilha(US.ler());
     if (p && em && p.email !== em) { p.email = em; S.save(); rerender(); }
@@ -5144,7 +5177,7 @@ function usoRecusa(n) {
 const usoBloqueado = () => !!US.ler().bloq;
 function bloqueioTela() {
   if ($('#bloqueio')) return;
-  $('#usogate')?.remove(); $('#usocod')?.remove(); closeModal();
+  $('#usogate')?.remove(); $('#usocod')?.remove(); closeModal(); askClose(); // askClose: a janela de conquistas (07/12/2026) não fica por cima
   const d = document.createElement('div'); d.id = 'bloqueio'; d.className = 'usogate bloqueio'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'bloqT');
   d.innerHTML = `<div class="usobox"><h1 id="bloqT">${esc(US.TITULO_BLOQUEIO)}</h1>
     <textarea class="note" id="bloqTxt" maxlength="${US.MSG_MAX}" rows="6" placeholder="Sua mensagem" aria-label="Sua mensagem"></textarea>
@@ -5167,11 +5200,14 @@ function usoBarrar(sit = 'bloqueado') { US.marcarSituacao(sit); bloqueioTela(); 
 /** Pergunta à planilha a situação desta instalação. Sem resposta (sem internet, script antigo), fica a última marca guardada. */
 async function usoSituacao() {
   const e = US.ler(); if (!e.id) return;
-  const r = await US.pedir(US.carga('status', { id: e.id, email: st.body?.profile?.email, ...usoCtx() }));
+  const comCpf = !!e.ok && !e.pend && US.cpfOk(e.cpf);
+  const r = await US.pedir(US.carga('status', { id: e.id, email: st.body?.profile?.email, comCpf, ...usoCtx() }));
   if (r?.ok !== true) return;
   if (r.situacao === 'bloqueado' || r.situacao === 'deletado') { usoBarrar(r.situacao); return; }
   if (r.situacao !== 'ativo') return;
   if (US.ler().bloq) { US.marcarSituacao('ativo'); bloqueioSair(); }
+  // a planilha não tem o CPF deste aparelho (07/12/2026: entrou quando o script antigo estava no ar e respondia só "ok"): volta à tela do CPF
+  const ag = US.ler(); if (comCpf && r.semCpf === true && ag.ok && !ag.pend && US.cpfOk(ag.cpf)) { US.guardar({ ...ag, cpf: '' }); usoGate(); return; }
   // o André trocou o e-mail (pedido trocaremail, 06/12/2026): o Perfil e a assinatura passam a ter o novo, sem reenviar nada
   const p = st.body?.profile; const novo = US.emailLimpo(r.email);
   if (p && US.emailOk(novo) && US.emailLimpo(p.email) !== novo) { p.email = novo; S.save(); US.guardar(US.comEmailDaPlanilha(US.ler(), novo)); toast('Seu e-mail foi trocado pelo administrador.'); rerender(); }
@@ -5227,6 +5263,7 @@ async function usoConfirmarEmail(email) { const r = await usoCodigo(email); if (
  * Tela de cadastro: nome, telefone e e-mail (e o aceite, na primeira vez); sem eles não passa. Os dados vão para o PERFIL (Ajustes > Perfil).
  * Aparece também quando o perfil está sem algum dos três (instalação de antes do e-mail, backup restaurado): vem preenchida com o que há.
  * `aviso` 'cpfconta' (06/12/2026): o CPF já é de outra conta; a tela abre com o aviso e o campo de mensagem ao André.
+ * `aviso` 'emailconta' (07/12/2026, e-mail único): o e-mail já é de outra conta; o mesmo, e o campo do e-mail aparece para trocar.
  */
 function usoGate(aviso = '') {
   if ($('#usogate')) return;
@@ -5241,7 +5278,7 @@ function usoGate(aviso = '') {
     <label class="cad-field"${oculto}>E-mail<input class="cfield" id="usoEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="Seu melhor e-mail" value="${esc(p.email || '')}"></label>
     <label class="cad-field">CPF<input class="cfield" id="usoCpf" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" value="${esc(US.cpfBonito(est.cpf || ''))}"></label>
     <p class="hint usocpf">${esc(US.AVISO_CPF)}</p>
-    <p class="hint usonota"${oculto}>Seu nome, telefone e e-mail são enviados só ao André, junto com dados de uso do próprio app: a versão, quando você abre, por quanto tempo fica com ele aberto (na tela e em segundo plano) e se você finaliza um treino (só o fato, nada do treino). Servem apenas para pesquisa e teste de uso e não são compartilhados com mais ninguém. Você os vê e corrige em Ajustes > Perfil, e o André recebe a mudança. Seus treinos, medidas, fotos e outros dados pessoais do app ficam só no seu celular e não são enviados.</p>
+    <p class="hint usonota"${oculto}>${esc(US.AVISO_USO)}</p>
     ${jaAceitou ? '' : '<label class="toggle"><input type="checkbox" id="usoAceite"> Estou de acordo com o envio desses dados</label>'}
     <p class="usoerr" id="usoErr" role="alert" hidden></p>
     <div class="usomsg" id="usoMsg" hidden><textarea class="note" id="usoMsgTxt" maxlength="${US.MSG_MAX}" rows="4" placeholder="Mensagem para o administrador" aria-label="Mensagem para o administrador"></textarea>
@@ -5255,7 +5292,11 @@ function usoGate(aviso = '') {
   const libera = () => { go.disabled = false; go.textContent = 'Continuar'; };
   // CPF em outra conta (06/12/2026): aviso e mensagem ao André, que confere e libera o CPF pelo painel; dá para corrigir o CPF e continuar
   const caixa = d.querySelector('#usoMsg'); const mtxt = d.querySelector('#usoMsgTxt'); const mgo = d.querySelector('#usoMsgGo'); const mst = d.querySelector('#usoMsgSt');
-  const conflito = () => { erro(US.TEXTO_CPF_CONTA); caixa.hidden = false; caixa.scrollIntoView?.({ block: 'nearest' }); };
+  const conflito = (tipo = 'cpfconta') => {
+    erro(tipo === 'emailconta' ? US.TEXTO_EMAIL_CONTA : US.TEXTO_CPF_CONTA); caixa.hidden = false;
+    if (tipo === 'emailconta') mail.closest('label').hidden = false; // na tela só do CPF o e-mail fica escondido: aparece para trocar
+    caixa.scrollIntoView?.({ block: 'nearest' });
+  };
   mgo.addEventListener('click', async () => {
     const texto = mtxt.value.trim(); const diz = (t) => { mst.textContent = t; mst.hidden = false; };
     if (!texto) { diz('Escreva a mensagem.'); return; }
@@ -5269,7 +5310,7 @@ function usoGate(aviso = '') {
   atualiza();
   let forca = false; // a planilha pediu a confirmação mesmo com o e-mail de sempre (a linha dela estava sem e-mail)
   let confirmado = ''; // e-mail já confirmado nesta tela (a planilha guarda a confirmação 30 minutos): corrigir o CPF não pede outro código
-  if (aviso === 'cpfconta') conflito();
+  if (aviso === 'cpfconta' || aviso === 'emailconta') conflito(aviso);
   go.addEventListener('click', async () => {
     const c = ler(); if (!c.ok) { erro(Object.values(c.erros)[0]); return; }
     go.disabled = true; go.textContent = 'Enviando…'; erro('');
@@ -5282,12 +5323,15 @@ function usoGate(aviso = '') {
       confirmado = c.email; forca = false;
     }
     p.name = c.nome; p.phone = c.telefone; p.email = c.email; S.save(); // o perfil passa a ser o lugar desses dados (o CPF fica só na chave de uso)
+    if (ac?.checked) US.guardarConq('sim'); // 07/12/2026: o aceite deste aviso (US.AVISO_USO) já cobre o resumo de nível e badges
     const n = await US.cadastrar({ nome: c.nome, telefone: c.telefone, email: c.email, cpf: c.cpf, ...usoCtx() }); // sem internet fica pendente e segue
     if (n.recusa === 'bloqueado') { bloqueioTela(); return; }
     if (n.recusa === 'cpf') { erro(US.ERRO.cpf); libera(); return; }
-    if (n.recusa === 'cpfconta') { conflito(); libera(); return; }
+    if (n.recusa === 'cpfconta' || n.recusa === 'emailconta') { conflito(n.recusa); libera(); return; }
     if (n.recusa === 'preso') { erro(US.TEXTO_PRESO); libera(); return; }
-    if (n.recusa === 'email') { forca = true; confirmado = ''; erro('Confirme o e-mail de novo.'); US.guardar({ ...US.ler(), pend: null }); libera(); return; }
+    // a planilha pede a confirmação do e-mail: sem código nesta tela, vai direto a ele (07/12/2026: segundo aparelho com o mesmo CPF);
+    // com o código já confirmado aqui (venceu), avisa e espera o toque
+    if (n.recusa === 'email') { const ja = confirmado === c.email; forca = true; confirmado = ''; US.guardar({ ...US.ler(), pend: null }); libera(); if (ja) erro('Confirme o e-mail de novo.'); else go.click(); return; }
     d.remove(); syncWelcome(); usoIniciar(); rerender();
   });
   setTimeout(() => (soCpf ? cpf : nome.value ? (US.nomeOk(nome.value) ? (US.telefoneOk(tel.value) ? (US.emailOk(mail.value) ? cpf : mail) : tel) : nome) : nome).focus(), 50);

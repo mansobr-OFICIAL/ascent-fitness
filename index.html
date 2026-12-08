@@ -17,12 +17,15 @@
   <script>
     // Abertura (3,3 s): duas animações do logo que se alternam a cada vez que o app abre (1 Escalada, 3 Amanhecer).
     // Qual foi a última fica em localStorage, numa chave própria (fora dos dados do app). Estilos em styles.css.
-    // Final das duas (pedido do André, 25/11/2026): o logo sobe e se transforma na silhueta do Cumes Dourados, encaixada na foto do
-    // cume no alto do Início. A forma é sempre a do Cumes Dourados, seja qual for o cume em uso: é o cume do logo.
+    // Final das duas (pedido do André, 25/11/2026; alvo trocado por ele em 07/12/2026): o logo sobe e pousa no logo pequeno ao lado do
+    // texto do Início ("fica sempre correto, por que o formato do cume varia muito, podendo até ser a pedra"). Antes virava a silhueta
+    // do Cumes Dourados encaixada na foto. O logo do Início é o mesmo desenho (js/marca.js, mesmas três peças na mesma ordem).
     // (02/12/2026) A animação fica parada no primeiro quadro (data-espera) até o app terminar de montar e chamar window.__abertura:
     // antes, a montagem do Início disputava a linha principal com ela e os quadros pulavam. Se o app não chamar em 2,5 s, começa assim mesmo.
     (function () { var i = document.getElementById('intro'); if (!i) return;
-      function bye() { if (i.parentNode) i.parentNode.removeChild(i); }
+      var oculto = null; // o logo do Início fica escondido enquanto as peças voam até ele (sem dois logos na tela)
+      function mostra() { if (oculto) { oculto.style.visibility = ''; oculto = null; } }
+      function bye() { mostra(); if (i.parentNode) i.parentNode.removeChild(i); }
       var q = location.search;
       if (navigator.webdriver && q.indexOf('intro=1') < 0) return bye();
       var v = '1', K = 'ascent.intro';
@@ -49,18 +52,7 @@
       i.innerHTML = '<div class="i-stage"><div class="i-fit" style="transform:scale(' + s.toFixed(3) + ')"><div class="i-lift"><div class="i-logo">' + art + '</div><div class="i-word">Ascent Fitness</div><div class="i-tag">TREINO · EVOLUÇÃO · RESULTADO</div></div></div></div>';
       i.addEventListener('animationend', function (e) { if (e.animationName === 'i-out' && e.target === i) bye(); });
       i.addEventListener('pointerdown', function () { i.classList.add('skip'); setTimeout(bye, 220); });
-      // Silhueta do Cumes Dourados, em pontos da foto (1920 x 1080), no sentido dos ponteiros do relógio e começando onde começa a
-      // peça do logo que vira cada uma: a montanha inteira (do cume), a face de sombra (do cume) e a montanha da frente (da ponta esquerda).
-      var T = [[[1183,66],[1205,95],[1245,125],[1290,150],[1345,200],[1362,212],[1418,190],[1450,225],[1490,265],[1512,280],[1535,268],[1575,310],[1600,335],[1640,350],[1693,328],[1740,355],[1790,375],[1830,400],[1870,415],[1920,440],[1640,445],[1480,418],[1380,450],[1280,520],[1230,560],[1060,590],[900,545],[800,500],[700,455],[610,405],[640,385],[670,350],[700,345],[740,315],[780,280],[820,235],[855,205],[905,235],[925,232],[965,245],[1010,205],[1040,170],[1075,150],[1110,125],[1150,95]],
-        [[1183,66],[1205,95],[1245,125],[1290,150],[1345,200],[1362,212],[1418,190],[1450,225],[1490,265],[1512,280],[1535,268],[1575,310],[1600,335],[1560,430],[1480,418],[1380,450],[1280,520],[1230,560],[1150,400],[1205,285],[1198,180]],
-        [[0,548],[40,530],[130,475],[160,470],[230,450],[295,420],[340,435],[375,440],[420,415],[470,385],[512,368],[560,400],[620,430],[700,475],[780,520],[850,545],[900,560],[990,590],[1060,628],[880,600],[700,560],[560,520],[480,500],[380,540],[240,590],[100,625],[0,640]]];
       function out() { if (i.parentNode) i.classList.add('out'); } // a tela de abertura some (o fim da animação tira ela da página)
-      function rs(p, n) { // n pontos igualmente espaçados ao longo do contorno fechado p
-        var L = [0], t = 0, k = 0, o = [], a, b, x;
-        for (x = 0; x < p.length; x++) { a = p[x]; b = p[(x + 1) % p.length]; t += Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])); L.push(t); }
-        for (x = 0; x < n; x++) { var d = t * x / n; while (L[k + 1] < d) k++; a = p[k]; b = p[(k + 1) % p.length]; var f = (d - L[k]) / ((L[k + 1] - L[k]) || 1); o.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
-        return o;
-      }
       var N = 72, locais = null;
       function contornos() { // pontos das três peças do logo, nas medidas do desenho: calculados antes de a animação começar, para o encaixe não engasgar
         return [].map.call(i.querySelectorAll('.i-fill > path, .i-gold > path'), function (el) { var len = el.getTotalLength(), o = [], k, p; for (k = 0; k < N; k++) { p = el.getPointAtLength(len * k / N); o.push([p.x, p.y]); } return o; });
@@ -68,14 +60,15 @@
       function morph() {
         if (!i.parentNode || i.classList.contains('skip')) return;
         try {
-          var alvo = document.querySelector('.ctopo .cpalco'), src = i.querySelectorAll('.i-fill > path, .i-gold > path');
+          var alvo = document.querySelector('.ctopo > .hbrand > .marca'), src = i.querySelectorAll('.i-fill > path, .i-gold > path'), dst = alvo ? alvo.querySelectorAll('path') : [];
           var r = alvo && alvo.getBoundingClientRect();
-          // sem a foto do cume do Início na tela (outra tela, cadastro, app ainda montando): sai como sempre saiu
-          if (!r || r.width < 80 || r.height < 30 || r.bottom < 0 || r.top > window.innerHeight || src.length < 3 || document.getElementById('welcome') || !window.requestAnimationFrame) return out();
+          // sem o logo do Início na tela (outra tela, cadastro, app ainda montando): sai como sempre saiu
+          if (!r || r.width < 16 || r.bottom < 0 || r.top > window.innerHeight || src.length < 3 || dst.length < 3 || document.getElementById('welcome') || !window.requestAnimationFrame) return out();
           var A = [], B = [], P = [], j, k, W = window.innerWidth, H = window.innerHeight, L0 = locais || contornos();
-          for (j = 0; j < 3; j++) { var m = src[j].getScreenCTM(), a = [];
-            for (k = 0; k < N; k++) { var pt = L0[j][k]; a.push([m.a * pt[0] + m.c * pt[1] + m.e, m.b * pt[0] + m.d * pt[1] + m.f]); }
-            A.push(a); B.push(rs(T[j], N).map(function (q) { return [r.left + q[0] / 1920 * r.width, r.top + q[1] / 1080 * r.height]; })); }
+          var tela = function (m, pt) { return [m.a * pt[0] + m.c * pt[1] + m.e, m.b * pt[0] + m.d * pt[1] + m.f]; };
+          for (j = 0; j < 3; j++) { var m = src[j].getScreenCTM(), m2 = dst[j].getScreenCTM(), a = [], b = []; // mesmo desenho: o mesmo ponto de cada peça, aqui e lá
+            for (k = 0; k < N; k++) { a.push(tela(m, L0[j][k])); b.push(tela(m2, L0[j][k])); }
+            A.push(a); B.push(b); }
           var g = function (id, x1, y1, x2, y2, st) { return '<linearGradient id="' + id + '" x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '">' + st + '</linearGradient>'; };
           var sv = document.createElement('div'); sv.className = 'i-morph';
           sv.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '"><defs>'
@@ -86,10 +79,11 @@
           P = sv.querySelectorAll('path');
           var draw = function (e) { for (j = 0; j < 3; j++) { var d = ''; for (k = 0; k < N; k++) d += (k ? 'L' : 'M') + (A[j][k][0] + (B[j][k][0] - A[j][k][0]) * e).toFixed(1) + ',' + (A[j][k][1] + (B[j][k][1] - A[j][k][1]) * e).toFixed(1); P[j].setAttribute('d', d + 'Z'); } };
           draw(0); i.appendChild(sv); i.classList.add('morph'); // as três peças douradas tomam o lugar do logo, no mesmo ponto
+          oculto = alvo; alvo.style.visibility = 'hidden';
           var t0 = null, D = 780;
           var step = function (ts) { if (!i.parentNode || i.classList.contains('skip')) return; if (t0 === null) t0 = ts;
             var u = Math.min(1, (ts - t0) / D); draw(u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
-            if (u < 1) requestAnimationFrame(step); else setTimeout(out, 140); };
+            if (u < 1) requestAnimationFrame(step); else { mostra(); setTimeout(out, 140); } };
           requestAnimationFrame(step);
         } catch (e) { out(); }
       }
@@ -110,7 +104,7 @@
     // Inicialização segura (roda antes de tudo): registra erros, limpa Service Workers/caches antigos do APK
     // e, se a tela não montar em alguns segundos, mostra um painel de diagnóstico em vez de uma tela vazia.
     (function () {
-      window.APP_VERSION_BOOT = 'v1.0.27'; // carimbado por scripts/prepare-web.sh
+      window.APP_VERSION_BOOT = 'v1.0.29'; // carimbado por scripts/prepare-web.sh
       var boot = window.__boot = { errors: [] };
       function add(m) { boot.errors.push(String(m).slice(0, 400)); }
       window.addEventListener('error', function (e) {

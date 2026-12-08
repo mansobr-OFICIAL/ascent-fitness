@@ -3,7 +3,8 @@
 // O que existe: na primeira abertura o app pede NOME e TELEFONE (obrigatórios, com aviso e aceite) e os envia à planilha Google do André
 // (Google Apps Script, ver docs/planilha-uso/). Depois, a cada abertura envia "abriu"; enquanto o app está aberto (na tela ou no fundo) envia "ativo" a cada
 // minuto (é daí que sai "quem está online agora" e o tempo de uso); ao sair envia "saiu". Vai junto só o que é do app: um código
-// aleatório da instalação, a versão e a plataforma. NÃO vai nenhum treino, medida, foto ou outro dado pessoal do app.
+// aleatório da instalação, a versão e a plataforma. NÃO vai nenhum treino, medida, foto ou outro dado pessoal do app. Desde 07/12/2026, com o
+// aceite da pessoa, "abriu" e "treinou" levam também um resumo das conquistas (nível, XP, acabamento do avatar e badges com a data).
 //
 // Nome, telefone e e-mail (27/11/2026) moram no PERFIL do app (Ajustes > Perfil), onde a pessoa vê e corrige; são obrigatórios e nunca ficam
 // vazios. Toda mudança neles é reenviada à planilha (evento "cadastro" de novo, que atualiza a linha da pessoa). Daqui só sai o que é
@@ -71,7 +72,15 @@ export const AVISO_CPF = 'O CPF serve só para impedir cadastros repetidos. Ele 
 export const TITULO_BLOQUEIO = 'Seu acesso foi bloqueado. Entre em contato para esclarecimentos';
 /** CPF preso ao e-mail (06/12/2026, decisão do André): um CPF, uma conta; o e-mail da conta com CPF só o André troca. */
 export const TEXTO_CPF_CONTA = 'Este CPF já está em outra conta. Fale com o administrador.';
+/** E-mail único (07/12/2026, decisão do André): o e-mail de outra conta só entra com o CPF dela. */
+export const TEXTO_EMAIL_CONTA = 'Este e-mail já está em outra conta. Fale com o administrador.';
 export const TEXTO_PRESO = 'Para trocar o e-mail, fale com o administrador.';
+
+/** Aviso de uso da tela de cadastro (07/12/2026: ganhou o resumo de conquistas; texto da docs/especificacao-conquistas.md do Ascent Painel). */
+export const AVISO_USO = 'Seu nome, telefone e e-mail são enviados só ao André, junto com dados de uso do próprio app: a versão, quando você abre, por quanto tempo fica com ele aberto (na tela e em segundo plano), se você finaliza um treino e um resumo das suas conquistas: nível, XP, acabamento do avatar e as badges que você ganhou, com a data de cada uma. Servem apenas para pesquisa e teste de uso e não são compartilhados com mais ninguém. Você os vê e corrige em Ajustes > Perfil. Os seus treinos (exercícios, séries e cargas), medidas, fotos e outros dados pessoais do app ficam só no seu celular e não são enviados.';
+/** Janela única para quem aceitou o aviso antigo (07/12/2026). */
+export const TITULO_CONQ_MUDOU = 'O que o app envia mudou';
+export const TEXTO_CONQ_MUDOU = 'Agora o app também envia ao André um resumo das suas conquistas: nível, XP, acabamento do avatar e as badges que você ganhou, com a data de cada uma. Seus treinos, medidas e fotos continuam só no seu celular.';
 
 /** Mensagem de cada campo que não serve (a mesma no cadastro e no Perfil). */
 export const ERRO = { nome: 'Escreva o seu nome.', telefone: 'Escreva o telefone com DDD, por exemplo (11) 91234-5678.', email: 'Escreva o seu melhor e-mail, por exemplo nome@email.com.', cpf: 'Confira o CPF.' };
@@ -118,23 +127,62 @@ export const MSG_MAX = 1000;
 const seg_ = (n) => Math.max(0, Math.min(600, Math.round(Number(n) || 0)));
 /**
  * O que é enviado a cada evento. Só `cadastro` leva nome, telefone, e-mail e CPF (o CPF só no app novo, 05/12/2026). `ativo` e `saiu` levam
- * também os segundos desde o aviso anterior com o app na tela (`tela`) e em segundo plano (`fundo`). `treinou` não leva nada além do comum:
- * só o fato de que um treino foi finalizado (nenhum exercício, série, carga ou duração).
+ * também os segundos desde o aviso anterior com o app na tela (`tela`) e em segundo plano (`fundo`). `treinou` leva só o fato de que um treino
+ * foi finalizado (nenhum exercício, série, carga ou duração). Com o aceite (07/12/2026), `abriu` e `treinou` levam também `conq`, o resumo de
+ * nível, XP, acabamento e badges (resumoConq).
  * Bloqueio (05/12/2026): `codigo` leva o e-mail (para receber o código), `confirmar` o e-mail e o código digitado, `status` o e-mail do
  * Perfil (06/12/2026: se o André o trocou, a resposta traz o novo),
  * `mensagem` o texto escrito na tela de bloqueio, com o nome e o e-mail do Perfil. Nada além disto sai do aparelho.
  */
-export function carga(evento, { id, versao, plataforma, nome, telefone, email, cpf, tela, fundo, codigo, texto }, chave = USO_CHAVE) {
+export function carga(evento, { id, versao, plataforma, nome, telefone, email, cpf, comCpf, tela, fundo, codigo, texto, conq }, chave = USO_CHAVE) {
   if (!EVENTOS.includes(evento)) throw new Error(`evento desconhecido: ${evento}`);
   const o = { chave, id, evento, versao: String(versao || ''), plataforma: plataforma || 'web' };
   if (evento === 'cadastro') { o.nome = nomeLimpo(nome); o.telefone = telefoneLimpo(telefone); o.email = emailLimpo(email); if (cpfOk(cpf)) o.cpf = cpfLimpo(cpf); }
   if (evento === 'codigo') o.email = emailLimpo(email);
   if (evento === 'status' && email) o.email = emailLimpo(email);
+  if (evento === 'status' && comCpf === true) o.comCpf = true; // 07/12/2026: só o aviso de que este aparelho tem CPF, nunca o CPF
   if (evento === 'confirmar') { o.email = emailLimpo(email); o.codigo = String(codigo ?? '').replace(/\D/g, '').slice(0, 6); }
   if (evento === 'mensagem') { o.texto = String(texto ?? '').trim().slice(0, MSG_MAX); o.nome = nomeLimpo(nome); o.email = emailLimpo(email); }
   if ((evento === 'ativo' || evento === 'saiu') && (tela !== undefined || fundo !== undefined)) { o.tela = seg_(tela); o.fundo = seg_(fundo); }
+  // nível e badges (07/12/2026): só em abriu e treinou, só o resumo feito por resumoConq, e só com o aceite (quem chama decide: sem aceite, conq nulo)
+  if ((evento === 'abriu' || evento === 'treinou') && conq && conq.v === 1) o.conq = conq;
   return o;
 }
+
+/* ---------- nível e badges (07/12/2026, docs/especificacao-conquistas.md do Ascent Painel) ----------
+ * Com o aceite da pessoa, "abriu" e "treinou" levam um resumo das conquistas: nível, XP, acabamento do avatar e as badges ganhas, cada uma
+ * com o dia em que foi ganha. Nada do treino em si (exercícios, séries, cargas) sai do aparelho. */
+const ACABS = ['gesso', 'grafite', 'bronze', 'ouro', 'adamantium'];
+const BADGE_RE = /^[A-Za-z][A-Za-z0-9]{0,19}-\d{1,6}$/; // o id do catálogo (métrica-meta), o mesmo formato que o script da planilha confere
+export const BADGES_MAX = 200;
+const dois = (n) => String(n).padStart(2, '0');
+/** O dia (AAAA-MM-DD) de um instante, pelo relógio do celular. */
+export function diaLocal(ms) { const d = new Date(ms); return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`; }
+/**
+ * O resumo que vai à planilha: { v: 1, nivel, xp, acab, badges: 'id@AAAA-MM-DD;...' } (badges ganhas, em ordem de data, no máximo 200).
+ * `badges` é a lista do app ({ id, got, date }). Nível, XP ou acabamento fora do combinado: null (nada é enviado).
+ */
+export function resumoConq({ nivel, xp, acab, badges } = {}) {
+  const n = Math.floor(Number(nivel)); const x = Math.floor(Number(xp));
+  if (!(n >= 1 && n <= 999) || !(x >= 0 && x <= 10000000) || !ACABS.includes(acab)) return null;
+  const quando = (b) => (b.date === null || b.date === undefined || b.date === '' || !Number.isFinite(Number(b.date)) ? Infinity : Number(b.date));
+  const ganhas = (Array.isArray(badges) ? badges : []).filter((b) => b && b.got && BADGE_RE.test(String(b.id)))
+    .map((b, i) => ({ id: String(b.id), t: quando(b), i })).sort((a, b) => a.t - b.t || a.i - b.i);
+  const vistos = new Set(); const partes = [];
+  for (const b of ganhas) {
+    if (vistos.has(b.id) || partes.length >= BADGES_MAX) continue;
+    vistos.add(b.id); partes.push(Number.isFinite(b.t) ? `${b.id}@${diaLocal(b.t)}` : b.id);
+  }
+  return { v: 1, nivel: n, xp: x, acab, badges: partes.join(';') };
+}
+/** A escolha de enviar o resumo ('sim', 'nao' ou '' = ainda sem resposta). Chave própria, fora de academinha.v1: nunca entra em backup. */
+export const KEY_CONQ = 'academinha.uso.conq';
+export function lerConq() { try { const v = localStorage.getItem(KEY_CONQ); return v === 'sim' || v === 'nao' ? v : ''; } catch { return ''; } }
+export function guardarConq(v) { try { if (v === 'sim' || v === 'nao') localStorage.setItem(KEY_CONQ, v); else localStorage.removeItem(KEY_CONQ); return true; } catch { return false; } }
+/** Envia o resumo? Só com "Concordo" (ou com o aceite da tela de cadastro com o texto novo). */
+export const enviaConq = (escolha) => escolha === 'sim';
+/** Mostra a janela "O que o app envia mudou"? Quem já se cadastrou com o texto antigo e ainda não respondeu (fechar a janela não é resposta). */
+export const perguntarConq = (e, escolha) => !!e?.ok && !e?.bloq && escolha === '';
 
 /* ---------- tempo com o app aberto: na tela e em segundo plano (27/11/2026, pedido do André) ---------- */
 
@@ -226,7 +274,7 @@ function aplicar_(e, pend, r, opts) {
   if (r?.motivo === 'cpf') { const n = estado_({ ...e, pend: null, cpf: '' }); g(n); return { ...n, recusa: 'cpf' }; }
   if (r?.motivo === 'email') return { ...e, recusa: 'email' };
   // CPF de outra conta: o CPF digitado sai daqui (a tela de cadastro pede de novo); e-mail ou CPF de conta com CPF não troca
-  if (r?.motivo === 'cpfconta') { const n = estado_({ ...e, pend: null, cpf: '' }); g(n); return { ...n, recusa: 'cpfconta' }; }
+  if (r?.motivo === 'cpfconta' || r?.motivo === 'emailconta') { const n = estado_({ ...e, pend: null, cpf: '' }); g(n); return { ...n, recusa: r.motivo }; } // emailconta: e-mail único, 07/12/2026
   if (r?.motivo === 'preso') { const n = estado_({ ...e, pend: null }); g(n); return { ...n, recusa: 'preso' }; }
   return e;
 }
