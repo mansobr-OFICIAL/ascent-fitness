@@ -1,4 +1,4 @@
-// Miniaturas com o rosto importado. As miniaturas do corpo são imagens prontas (scripts/build_body_thumbs.mjs), com a
+// Miniaturas com o rosto (o mesmo do 3D: currentHead de js/head3d.js). As miniaturas do corpo são imagens prontas (scripts/build_body_thumbs.mjs), com a
 // cabeça original do écorché; o rosto do usuário fica só no aparelho, então as vistas que mostram a cabeça (tronco e
 // corpo inteiro, de frente e de costas) são refeitas aqui, no aparelho, com o mesmo enquadramento, luz e acabamento, e
 // entram no lugar das prontas (bodythumb.js: setOverride + refreshThumbs). Também refaz as máscaras do pescoço e do
@@ -7,10 +7,9 @@
 import * as THREE from './vendor/three.module.min.js';
 import { BASE_COLOR, makeMaterial, setupRenderer, addLights } from './body3dlook.js';
 import { SKINS } from './progress.js';
-import { VIEWS, SETS, setOverride, clearOverrides, setMissHook, refreshThumbs } from './bodythumb.js';
+import { VIEWS, SETS, currentSet, setOverride, clearOverrides, setMissHook, refreshThumbs } from './bodythumb.js';
 import { autoFit, placeHead, fitNeck, clipSlope, clipPlaneLocal, clampAdjust, bboxOf, vertexNormals, headPartIndices } from './headfit.js';
-import * as store from './headstore.js';
-import { PROFILE, onChange } from './head3d.js';
+import { currentHead, onChange } from './head3d.js';
 import { REGIONS } from './regioes.js';
 import { pesosDaPeca } from './regioes3d.js';
 
@@ -23,6 +22,7 @@ let S = null; // cena montada (corpo carregado uma vez)
 let head = null; // { pos, idx, clipZ } ou null
 let done = new Set(); // acabamentos já gerados para a cabeça atual
 let urls = []; let gen = 0; let busy = Promise.resolve();
+let tried = false; // a cabeça já foi procurada para a geração atual (o avatar feminino só procura se uma miniatura masculina for pedida)
 
 async function scene() {
   if (S) return S;
@@ -76,6 +76,10 @@ function useSkin(id) {
   for (const m of [S.shaded, S.clipped, S.skinMat]) { m.color.set(k.base); m.metalness = k.metal; m.roughness = k.rough; }
   S.env.color.set(k.env?.[0] || '#ffffff'); S.env.intensity = k.env?.[1] || 0;
 }
+
+// Uma foto por vez, só com o app parado (08/12/2026): desde que o rosto padrão vale aqui, todo avatar masculino refaz as
+// miniaturas ao abrir; em sequência, elas travavam a abertura e as animações (escaneamento do Corpo) por segundos.
+const idle = () => new Promise((ok) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(() => ok(), { timeout: 1500 }) : setTimeout(ok, 30)));
 
 // mesma câmera de scripts/thumbs.html
 function frame(v) {
@@ -132,6 +136,7 @@ async function renderSkin(skin, masks, my) {
   S.renderer.toneMapping = THREE.ACESFilmicToneMapping;
   dress('shade');
   for (const v of HEAD_VIEWS) {
+    await idle(); if (my !== gen) return;
     const u = await blobUrl(shot(frame(VIEWS[v]), VIEWS[v].w, VIEWS[v].h), 0.84);
     if (my !== gen) { if (u) URL.revokeObjectURL(u); return; }
     if (u) { urls.push(u); setOverride(`${BASE}|${skin}|${v}`, u); }
@@ -142,6 +147,7 @@ async function renderSkin(skin, masks, my) {
       dress(g);
       for (const v of HEAD_VIEWS) {
         if (REGIONS[g] && !SETS.M.thumbs[v]?.masks[g]) continue; // região que não aparece nesta vista
+        await idle(); if (my !== gen) return;
         const c = shot(frame(VIEWS[v]), VIEWS[v].w, VIEWS[v].h); const x = c.getContext('2d');
         const img = x.getImageData(0, 0, c.width, c.height); const d = img.data;
         for (let i = 0; i < d.length; i += 4) { const a = Math.round((d[i] * d[i + 3]) / 255); d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a; }
@@ -157,11 +163,11 @@ async function renderSkin(skin, masks, my) {
   refreshThumbs();
 }
 
-/** Lê a cabeça guardada, posiciona como no 3D (encaixe, ajuste, pescoço casado com o corpo, corte) e põe na cena. */
-async function loadHead() {
-  const rec = await store.loadHead(PROFILE).catch(() => null);
+/** Pega a cabeça do avatar (currentHead, a mesma do 3D), posiciona como no 3D (encaixe, ajuste, pescoço casado com o corpo, corte) e põe na cena. */
+async function mountHead() {
+  const { rec } = await currentHead();
   if (!rec) return null;
-  await scene();
+  await idle(); await scene(); await idle();
   const m = { pos: rec.pos, idx: rec.idx, chinZ: rec.chinZ, topZ: rec.topZ, bbox: bboxOf(rec.pos) };
   const fit = autoFit(m);
   const pos = fitNeck(placeHead(m, fit, clampAdjust(rec.adjust)), fit.chinZ, S.neck);
@@ -177,17 +183,22 @@ async function loadHead() {
 }
 
 function reset() {
-  gen++; clearOverrides(); done = new Set();
+  gen++; clearOverrides(); done = new Set(); tried = false;
   for (const u of urls) URL.revokeObjectURL(u);
   urls = [];
 }
 
-/** (Re)gera tudo para a cabeça guardada agora, no acabamento indicado. Sem cabeça, volta às miniaturas prontas. */
-function rebuild(skin) {
+/** (Re)gera tudo para a cabeça de agora, no acabamento indicado. Sem cabeça, volta às miniaturas prontas. */
+function rebuild(skin, force = false) {
   reset(); const my = gen;
+  // avatar feminino: nada de baixar o corpo masculino nem refazer miniaturas que não aparecem; se uma miniatura
+  // masculina for pedida mesmo assim, o setMissHook chama de novo com force
+  if (!force && currentSet().base !== BASE) { head = null; return busy; }
+  tried = true;
   busy = busy.then(async () => {
     try {
-      head = await loadHead();
+      await idle(); if (my !== gen) return;
+      head = await mountHead();
       if (my !== gen) return;
       if (!head) { refreshThumbs(); return; }
       await renderSkin(skin, true, my);
@@ -198,14 +209,16 @@ function rebuild(skin) {
 
 let started = false;
 /**
- * Chamado uma vez por app.js. skin(): acabamento em uso. Gera as vistas se houver rosto guardado; quando uma miniatura
+ * Chamado uma vez por app.js. skin(): acabamento em uso. Gera as vistas se houver rosto (importado ou padrão); quando uma miniatura
  * pede um acabamento ainda não gerado, gera esse também; quando o rosto muda (importar, ajustar, remover), refaz.
  */
 export function init(skin = () => 'gesso') {
   if (started || typeof document === 'undefined') return busy;
   started = true;
   setMissHook((base, sk) => {
-    if (base !== BASE || !head || done.has(sk)) return;
+    if (base !== BASE) return;
+    if (!tried) { rebuild(skin(), true); return; }
+    if (!head || done.has(sk)) return;
     done.add(sk); const my = gen;
     busy = busy.then(() => renderSkin(sk, false, my)).catch((e) => console.warn('miniaturas com o rosto:', e.message));
   });

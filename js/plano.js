@@ -221,12 +221,37 @@ export const MOTIVOS = { maq: 'você não tem o equipamento', nao: 'você não p
  * refeita se o exercício novo estiver no catálogo do plano, e some se não estiver (aí vale o histórico ou o que a pessoa puser).
  */
 export function trocarItem(item, novoId, motivo, { byId = {}, resp = {} } = {}) {
-  const r = normalizar(resp); const antes = item.pq || {}; const pq = { ...antes }; delete pq.t; delete pq.c; delete pq.ce;
+  const r = normalizar(resp); const antes = item.pq || {};
+  // o do plano fica guardado na primeira troca (`pq.o`, 08/12/2026): voltar a ele devolve o item como era (faixa, carga e porquê)
+  const o = antes.o || { ex: item.ex, min: item.min, max: item.max, pq: { ...antes } };
+  if (novoId === o.ex) return { ...item, ex: o.ex, min: o.min, max: o.max, pq: { ...o.pq } };
+  const pq = { ...antes, o }; delete pq.t; delete pq.c; delete pq.ce;
   const novo = byId[novoId] || {}; pq.e = eqDe(novo); pq.tr = [item.ex, MOTIVOS[motivo] ? motivo : 'so'];
   if ((pq.n || 0) === 0) { const c = cargaDaTroca(item, novo.id ? novo : { id: novoId }, pq.e, r, byId[item.ex]); if (c.kg) { pq.c = c.kg; if (c.estimada) pq.ce = 1; } }
   // o tipo mudou (a prancha, por tempo, trocada por um abdominal por repetições, ou o contrário): a faixa é refeita; séries e descanso ficam
   const faixa = !!novo.time !== !!byId[item.ex]?.time ? prescricao({ eq: pq.e, comp: novo.mechanic === 'compound' }, { goal: GOAL_PLAN[pq.g] ? pq.g : r.goal }, pq.n || 0, pq.b, !!novo.time) : null;
   return { ...item, ex: novoId, ...(faixa ? { min: faixa.min, max: faixa.max } : {}), pq };
+}
+/**
+ * Exercícios que saíram nas trocas e dá para trazer de volta: o anterior e o do plano, sem repetir e sem o de agora (pedido do André,
+ * 08/12/2026: trocou a rosca alternada com "só trocar" e ela não aparecia mais entre os parecidos, porque a semelhança não vale nos
+ * dois sentidos).
+ */
+export const voltas = (item) => (item?.pq ? [...new Set([item.pq.tr?.[0], item.pq.o?.ex])].filter((id) => id && id !== item.ex) : []);
+/**
+ * Troca na edição de rotina, para item sem plano (sem `pq`; pedido do André, 08/12/2026: "ao editar uma rotina, quero poder trocar um
+ * exercício também"). Séries e faixa ficam; entre repetição e tempo a faixa vira `faixa` (a do exercício novo), e o objetivo e a meta
+ * de km saem quando o novo não os tem. `antes` = os itens que este substituiu, do mais recente ao primeiro: voltar a um deles devolve
+ * o item como era, com as séries de agora. Devolve { item, antes } (o novo `antes`, sem o exercício que entrou).
+ */
+export function trocarLivre(item, novoId, { byId = {}, faixa = [8, 12], antes = [] } = {}) {
+  const hist = [item, ...antes].filter((x, i, l) => x.ex !== novoId && l.findIndex((y) => y.ex === x.ex) === i);
+  const prev = antes.find((x) => x.ex === novoId);
+  if (prev) return { item: { ...prev, sets: item.sets }, antes: hist };
+  const a = byId[item.ex] || {}; const b = byId[novoId] || {}; const novo = { ...item, ex: novoId };
+  if (!!a.time !== !!b.time) [novo.min, novo.max] = faixa;
+  if (!b.time) delete novo.obj; if (!b.km) delete novo.km;
+  return { item: novo, antes: hist };
 }
 const TODAS = Object.values(CATALOGO).flatMap((lugar) => Object.entries(lugar).flatMap(([g, lista]) => lista.map((o) => ({ ...o, g }))));
 // quanto de carga um equipamento leva em relação à máquina, no mesmo movimento (o halter é por mão): só para estimar a troca

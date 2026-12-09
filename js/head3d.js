@@ -1,7 +1,9 @@
 // Cabeça importada no avatar 3D: troca a cabeça do écorché por uma malha de pele (GLB do usuário, guardada só no
 // aparelho), no mesmo material do corpo. Carregado por js/body3d.js (import dinâmico); se falhar, nada muda.
 //
-// Prioridade da cabeça: importada pelo usuário (IndexedDB) > padrão embarcado (EMBEDDED, hoje vazio) > cabeça do écorché.
+// Prioridade da cabeça: importada pelo usuário (IndexedDB) > padrão embarcado (EMBEDDED) > cabeça do écorché.
+// Essa escolha mora só aqui (currentHead): o 3D e as miniaturas dos cards (js/headthumbs.js) perguntam a ela. Em
+// 08/12/2026 os cards ficaram sem o rosto padrão porque as miniaturas escolhiam sozinhas (tests/head.test.mjs trava isso).
 // O material entra no mapa de materiais do corpo com a chave 'cabeca': paint() aplica a cor de base, o brilho e a
 // rugosidade do acabamento em uso (gesso, grafite, bronze, ouro) e nunca a cor do mapa de calor (que é por grupo).
 import { readGlb } from './glbread.js';
@@ -33,27 +35,41 @@ function fromRecord(rec, source) {
   return { m, fit: autoFit(m), adjust: clampAdjust(rec.adjust), name: rec.name, tris: rec.tris, source };
 }
 
-/** Chamado por body3d.js quando o 3D é criado. Carrega a cabeça guardada, se houver. */
+/**
+ * A cabeça do avatar, decidida num lugar só: a importada no aparelho; sem ela, a padrão embarcada (EMBEDDED); sem as
+ * duas, rec null (fica a do écorché). Devolve { rec: { pos, idx, tris, chinZ, topZ, adjust, name } | null, source:
+ * 'importada' | 'padrão' | null, error }. deps só para os testes (no lugar de js/headstore.js).
+ */
+export async function currentHead(profile = PROFILE, deps = store) {
+  let error = null;
+  try {
+    const rec = await deps.loadHead(profile);
+    if (rec) return { rec, source: 'importada', error };
+  } catch (e) { error = e.message; }
+  if (EMBEDDED[profile]) {
+    try {
+      const res = await fetch(EMBEDDED[profile]);
+      if (res.ok) {
+        const g = toModelFrame(readGlb(await res.arrayBuffer()));
+        return { rec: { pos: g.pos, idx: g.idx, tris: g.tris, chinZ: g.chinZ, topZ: g.topZ, adjust: { ...DEFAULT_ADJUST }, name: 'padrão' }, source: 'padrão', error };
+      }
+    } catch (e) { error = e.message; }
+  }
+  return { rec: null, source: null, error };
+}
+
+async function loadCurrent() {
+  const h = await currentHead();
+  lastError = h.error;
+  return h.rec ? fromRecord(h.rec, h.source) : null;
+}
+
+/** Chamado por body3d.js quando o 3D é criado. Carrega a cabeça (currentHead), se houver. */
 export async function install(rig) {
   R = rig;
   R.onShape((spec) => { neckK = spec?.seg?.neck ?? 1; if (mesh && (drawnK == null || Math.abs(neckK - drawnK) > 1e-4)) draw(); });
-  try {
-    const rec = await store.loadHead(PROFILE);
-    if (rec) cur = fromRecord(rec, 'importada');
-  } catch (e) { lastError = e.message; }
-  if (!cur) cur = await loadEmbedded();
+  cur = await loadCurrent();
   draw();
-}
-
-/** Cabeça padrão embarcada (EMBEDDED), ou null se não houver ou se falhar. */
-async function loadEmbedded() {
-  if (!EMBEDDED[PROFILE]) return null;
-  try {
-    const res = await fetch(EMBEDDED[PROFILE]);
-    if (!res.ok) return null;
-    const g = toModelFrame(readGlb(await res.arrayBuffer()));
-    return { m: g, fit: autoFit(g), adjust: { ...DEFAULT_ADJUST }, name: 'padrão', tris: g.tris, source: 'padrão' };
-  } catch (e) { lastError = e.message; return null; }
 }
 
 function headParts() {
@@ -193,6 +209,6 @@ export async function remove() {
   clearTimeout(saveTimer);
   await store.deleteHead(PROFILE);
   cur = null; lastError = null;
-  cur = await loadEmbedded();
+  cur = await loadCurrent();
   draw(); emit();
 }

@@ -154,7 +154,7 @@ const dstr = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', mo
 const kfmt = (n) => (n >= 1000 ? `${(Math.round(n / 100) / 10).toLocaleString('pt-BR')}k` : String(Math.round(n)));
 const DAY = E.DAY;
 
-const APP_VERSION = '1.0.29'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
+const APP_VERSION = '1.0.30'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
 window.APP_VERSION_BOOT = 'v' + APP_VERSION;
 let st = S.load();
 if (HI.linkRoutines(st.sessions, st.routines)) S.save(); // treinos importados antes (sem rotina) passam a contar como rotina feita
@@ -216,7 +216,7 @@ function avatarEx(wp, e) {
   const colors = exCores(e, wp);
   return `<div class="pkfig" aria-label="Músculos ativados: ${wp.map((r) => MUSCLES[r.m]).join(', ')}">${skThumb('ff', colors, { aura: null })}${skThumb('bf', colors, { aura: null })}</div>`;
 }
-function pickPreview(id) {
+function pickPreview(id, foot = '') { // `foot`: os botões de baixo (a troca de exercício usa os dela)
   const e = BY_ID[id]; if (!e) return;
   const wp = E.workingPercents(e);
   const pct = musculoRows(e, wp);
@@ -229,7 +229,7 @@ function pickPreview(id) {
     ${e.stepsPt ? `<ol class="cues">${e.stepsPt.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>` : ''}
     ${e.cues ? `<ul class="cues">${e.cues.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
     ${!e.stepsPt && e.steps.length ? `<details><summary>Passo a passo (em inglês)</summary><ol class="cues">${e.steps.map((c) => `<li>${esc(c)}</li>`).join('')}</ol></details>` : ''}
-    <div class="dlgfoot"><div class="row gap2"><button class="btn outline grow" data-action="pick-back">Voltar à busca</button><button class="btn primary grow" data-action="pick-add" data-id="${esc(id)}">Adicionar</button></div></div>`);
+    <div class="dlgfoot"><div class="row gap2">${foot || `<button class="btn outline grow" data-action="pick-back">Voltar à busca</button><button class="btn primary grow" data-action="pick-add" data-id="${esc(id)}">Adicionar</button>`}</div></div>`);
   restartAnim();
 }
 let rest = null;
@@ -1057,19 +1057,26 @@ const evitaIds = () => Object.keys(st.settings.evita || {});
 const catalogoPlano = (lugar) => Object.values(PLN.CATALOGO[lugar] || PLN.CATALOGO.gym).flat().map((o) => o.id);
 
 /** Folha "Trocar exercício": o motivo, a pergunta "não sugerir mais" (feita na hora, pedido do André) e três parecidos para escolher. */
-let trocaCtx = null; // { item, fora, lugar, motivo, lembrar, onPick(novoId, motivo, lembrou) }
+let trocaCtx = null; // { item, fora, lugar, motivo, lembrar, onPick(novoId, motivo, lembrou), volta?, orig?, origTxt? } (volta/orig: item sem plano, edição de rotina)
 const EQ_NOME = { maq: 'máquina', polia: 'polia', halter: 'halteres', barra: 'barra', corpo: 'peso do corpo', outro: 'outro equipamento' };
+/** Uma opção da troca: tocar na foto ou no nome abre o vídeo e a descrição (troca-ver); só o botão troca (pedido do André, 08/12/2026). */
+const trRow = (e, sub, bt) => `<div class="prow-pick trrow" data-id="${esc(e.id)}"><button class="trver" data-action="troca-ver" data-id="${esc(e.id)}" aria-label="Ver ${esc(e.nome)}">${thumb(e)}<span class="exinfo"><b>${esc(e.nome)}</b><small class="muted">${sub}</small></span></button><button class="btn small acc" data-action="troca-pick" data-id="${esc(e.id)}">${bt}</button></div>`;
 function trocaHtml() {
   const c = trocaCtx; const ex = BY_ID[c.item.ex]; const maq = ['maq', 'polia'].includes(SIM.eqDe(ex));
   const motivos = [['maq', maq ? 'Não tenho essa máquina' : 'Não tenho esse equipamento'], ['nao', 'Não posso fazer'], ['gosto', 'Não gosto'], ['so', 'Só trocar']];
-  const lista = SIM.similares(ex, { lugar: c.lugar, evita: evitaIds(), fora: c.fora, outroEquip: c.motivo === 'maq', preferidos: catalogoPlano(c.lugar), n: 3 });
+  // o que saiu nas trocas (o anterior e o do plano) volta como opção, fora dos três parecidos: a semelhança não vale nos dois sentidos (08/12/2026)
+  const volta = (c.volta || PLN.voltas(c.item)).filter((id) => BY_ID[id] && !evitaIds().includes(id) && !c.fora.includes(id)); const doPlano = c.orig ?? c.item.pq?.o?.ex;
+  const lista = SIM.similares(ex, { lugar: c.lugar, evita: evitaIds(), fora: [...c.fora, ...volta], outroEquip: c.motivo === 'maq', preferidos: catalogoPlano(c.lugar), n: 3 });
   return `<div class="trsheet"><small class="kicker acc">Trocar exercício</small><h2>${esc(ex.nome)}</h2>
     <div class="chips tight trm" role="group" aria-label="Motivo da troca">${motivos.map(([k, t]) => `<button class="chip${c.motivo === k ? ' on' : ''}" data-action="troca-motivo" data-k="${k}" aria-pressed="${c.motivo === k}">${t}</button>`).join('')}</div>
     ${c.motivo === 'so' ? '' : `<label class="toggle trl"><input type="checkbox" id="trLembrar" ${c.lembrar ? 'checked' : ''}> Não sugerir mais este exercício</label>`}
+    ${volta.length ? `<small class="kicker trk">Voltar para</small><div class="plist trvolta">${volta.map((id) => trRow(BY_ID[id], `${id === doPlano ? c.origTxt || 'o do plano' : 'o anterior'} · ${EQ_NOME[SIM.eqDe(BY_ID[id])]}`, 'Voltar')).join('')}</div>` : ''}
     <small class="kicker trk">Parecidos${c.motivo === 'maq' ? ', com outro equipamento' : ''}</small>
-    <div class="plist trlist">${lista.map(({ e, eq, outroEq, outroTipo }, i) => `<button class="prow-pick" data-action="troca-pick" data-id="${esc(e.id)}">${thumb(e)}<span class="exinfo"><b>${esc(e.nome)}</b><small class="muted">${i === 0 ? 'mais parecido · ' : ''}${EQ_NOME[eq]}${outroEq ? '' : ', como o de agora'}${outroTipo ? (e.time ? ' · por tempo' : ' · por repetições') : ''}</small></span>${ic('right')}</button>`).join('') || '<p class="hint">Não achei exercício parecido no catálogo para o lugar onde você treina.</p>'}</div>
+    <div class="plist trlist">${lista.map(({ e, eq, outroEq, outroTipo }, i) => trRow(e, `${i === 0 ? 'mais parecido · ' : ''}${EQ_NOME[eq]}${outroEq ? '' : ', como o de agora'}${outroTipo ? (e.time ? ' · por tempo' : ' · por repetições') : ''}`, 'Trocar')).join('') || '<p class="hint">Não achei exercício parecido no catálogo para o lugar onde você treina.</p>'}</div>
     <button class="btn block" data-action="close">Cancelar</button></div>`;
 }
+/** O que cada item de rotina comum substituiu na edição (só enquanto o app está aberto; o item do plano guarda isso em pq). */
+const rTrocas = new WeakMap();
 function abrirTroca(o) { trocaCtx = { motivo: 'so', lembrar: false, fora: [], lugar: 'gym', ...o }; openModal(trocaHtml()); }
 const pqModal = (it) => openModal(`<div class="recpop pqpop"><small class="kicker acc">Por que este exercício</small><h2>${esc(BY_ID[it.ex].nome)}</h2>
   <ul class="cad-pq">${PLN.linhasPorque(it, { byId: BY_ID, resp: st.subida?.resp || {} }).map(([r, t, c]) => `<li class="${c || ''}"><i>${r}</i><span>${esc(t)}</span></li>`).join('')}</ul>
@@ -2238,12 +2245,12 @@ function rotina(id) {
   if (!r) return `<div class="empty">${livre ? 'Nenhum treino livre em montagem.' : 'Rotina não encontrada.'}</div>`;
   if (r.wod) return WOD.editor(r);
   const ed = livre && !!r.ed; // Editar antes de iniciar: a cópia de um treino, não um treino livre
-  return `<header class="top"><button class="icon" data-action="back" data-fb="${livre ? '#/treino' : '#/rotinas'}" aria-label="Voltar">${ic('left')}</button><h1 class="grow">${ed ? 'Editar antes de iniciar' : livre ? 'Treino livre' : 'Editar rotina'}</h1>${ed ? qh('Editar antes de iniciar', 'Mude este treino antes de começar: tire, troque de ordem ou adicione exercícios e acerte as séries, depois toque em Iniciar agora. A mudança vale só para este treino; a rotina continua como está. No fim do treino, se os exercícios mudaram, o app pergunta se você quer atualizar a rotina.') : livre ? qh('Treino livre', 'Monte o treino antes de começar: adicione os exercícios, acerte as séries e toque em Iniciar agora. O que você montar fica guardado até iniciar ou descartar, então dá para deixar pronto na véspera. Treino livre não entra na lista de rotinas nem na agenda.') : ''}</header>
+  return `<header class="top"><button class="icon" data-action="back" data-fb="${livre ? '#/treino' : '#/rotinas'}" aria-label="Voltar">${ic('left')}</button><h1 class="grow">${ed ? 'Editar antes de iniciar' : livre ? 'Treino livre' : 'Editar rotina'}</h1>${ed ? qh('Editar antes de iniciar', 'Mude este treino antes de começar: tire, troque, mude de ordem ou adicione exercícios e acerte as séries, depois toque em Iniciar agora. A mudança vale só para este treino; a rotina continua como está. No fim do treino, se os exercícios mudaram, o app pergunta se você quer atualizar a rotina.') : livre ? qh('Treino livre', 'Monte o treino antes de começar: adicione os exercícios, acerte as séries e toque em Iniciar agora. O que você montar fica guardado até iniciar ou descartar, então dá para deixar pronto na véspera. Treino livre não entra na lista de rotinas nem na agenda.') : ''}</header>
     <input class="search" data-f="rname" data-id="${r.id}" value="${esc(r.name)}" aria-label="${livre ? 'Nome do treino' : 'Nome da rotina'}">
     ${r.items.length ? '<p class="hint">Segure a alça ⠿ e arraste para reordenar.</p>' : livre ? '<div class="empty">Nenhum exercício ainda. Adicione o primeiro.</div>' : '<p class="hint">Segure a alça ⠿ e arraste para reordenar.</p>'}
     <div class="sortlist" data-kind="routine" data-id="${r.id}">${r.items.map((it, i) => { const ex = BY_ID[it.ex]; return `<section class="card sortrow"><div class="row">${ex ? `<a class="exlink grow" href="#/ex/${encodeURIComponent(ex.id)}">${thumb(ex)}<b>${esc(ex.nome)}</b></a>` : `<b class="grow">${esc(it.ex)}</b>`}
       <div class="row gap"><span class="grip" role="button" aria-label="Arrastar para reordenar">${GRIP}</span>
-      <button class="icon" data-action="r-del" data-id="${r.id}" data-i="${i}" aria-label="Remover">${ic('x')}</button></div></div>
+      ${ex ? `<button class="icon" data-action="r-troca" data-id="${r.id}" data-i="${i}" aria-label="Trocar ${esc(ex.nome)}">${ic('swap')}</button>` : ''}<button class="icon" data-action="r-del" data-id="${r.id}" data-i="${i}" aria-label="Remover">${ic('x')}</button></div></div>
       <div class="rgrid">
         <label>Séries<input class="num" inputmode="numeric" data-f="rsets" data-id="${r.id}" data-i="${i}" value="${it.sets}"></label>
         <label>${ex?.time ? 'Seg mín' : 'Reps mín'}<input class="num" inputmode="numeric" data-f="rmin" data-id="${r.id}" data-i="${i}" value="${it.min}"></label>
@@ -3909,6 +3916,9 @@ const actions = {
     st = S.restoreBackup(info, keys); bkInfo = null;
     if (st.onboarded === false) { st.onboarded = true; st.tour = { done: true, seen: {} }; S.save(); }
     closeModal(); toast('Backup restaurado'); render();
+    // restaurado pela tela de cadastro (08/12/2026, pedido do André): ela volta preenchida com o perfil do backup; o CPF, o aceite e o código
+    // do e-mail continuam valendo, porque o backup não leva a chave de uso e pular a tela deixaria quem foi bloqueado voltar
+    if ($('#usogate')) { $('#usogate').remove(); usoEntrar('backup'); }
   },
   'news-all'() { openModal(`<h2>Novidades das versões</h2>${newsHtml(CL.resolved(APP_VERSION).filter((e) => CL.cmpVer(e.v, APP_VERSION) <= 0))}<div class="dlgfoot"><button class="btn block" data-action="close">Fechar</button></div>`); },
   'repeat-session'(b) { // repete o treino feito: a rotina de origem (se ainda existir) ou os exercícios como foram feitos
@@ -4111,8 +4121,13 @@ const actions = {
   },
   // troca de exercício com motivo (folha comum à tela do plano e ao questionário)
   'troca-motivo'(b) { if (!trocaCtx) return; const k = PLN.MOTIVOS[b.dataset.k] ? b.dataset.k : 'so'; trocaCtx.motivo = k; trocaCtx.lembrar = k === 'nao' || k === 'gosto'; openModal(trocaHtml()); }, // "não tenho a máquina" começa sem lembrar: a academia pode mudar
+  'troca-ver'(b) { // o vídeo e a descrição do exercício, sem trocar; a folha guarda o "não sugerir mais" para a volta
+    const c = trocaCtx; const id = b.dataset.id; if (!c || !BY_ID[id]) return; const lb = $('#trLembrar'); if (lb) c.lembrar = lb.checked;
+    pickPreview(id, `<button class="btn outline grow" data-action="troca-volta">Voltar à troca</button><button class="btn primary grow" data-action="troca-pick" data-id="${esc(id)}">Trocar por este</button>`);
+  },
+  'troca-volta'() { if (trocaCtx) openModal(trocaHtml()); },
   'troca-pick'(b) {
-    const c = trocaCtx; if (!c || !BY_ID[b.dataset.id]) return; const lembrou = c.motivo !== 'so' && !!$('#trLembrar')?.checked; trocaCtx = null; closeModal();
+    const c = trocaCtx; if (!c || !BY_ID[b.dataset.id]) return; const lb = $('#trLembrar'); const lembrou = c.motivo !== 'so' && (lb ? lb.checked : !!c.lembrar); trocaCtx = null; closeModal(); // vindo do vídeo, vale o que estava marcado na folha
     if (lembrou) (st.settings.evita = st.settings.evita || {})[c.item.ex] = c.motivo;
     c.onPick(b.dataset.id, c.motivo, lembrou); S.save();
   },
@@ -4551,6 +4566,19 @@ const actions = {
     pickCb = (id) => { const r = rotinaDe(b.dataset.id); r.items.push(r.wod ? WOD.newItem(id, r.wod) : { ex: id, sets: 3, min: goalReps(id)[0], max: goalReps(id)[1] }); S.save(); closeModal(); rerender(); };
     openPick('Adicionar à rotina', false, b.dataset.q || ''); // o botão do aviso das partes do músculo já chega buscando a parte
   },
+  // trocar na edição de rotina (pedido do André, 08/12/2026: "quero poder trocar um exercício também, e não somente excluir"): a folha da troca do plano
+  'r-troca'(b) {
+    const r = rotinaDe(b.dataset.id); const it = r?.items[+b.dataset.i]; if (!it || !BY_ID[it.ex]) return;
+    const resp = st.subida?.resp || {}; const antes = rTrocas.get(it) || []; const orig = antes[antes.length - 1]?.ex;
+    const sem = it.pq ? {} : { volta: [...new Set([antes[0]?.ex, orig])].filter((id) => id && id !== it.ex), orig, origTxt: 'o da rotina' };
+    abrirTroca({ item: it, fora: r.items.map((x) => x.ex), lugar: resp.place || 'gym', ...sem, onPick: (novo, motivo, lembrou) => {
+      const k = r.items.indexOf(it); if (k < 0) return; let n;
+      if (it.pq) n = PLN.trocarItem(it, novo, motivo, { byId: BY_ID, resp });
+      else { const t = PLN.trocarLivre(it, novo, { byId: BY_ID, faixa: goalReps(novo), antes }); n = t.item; if (t.antes.length) rTrocas.set(n, t.antes); }
+      r.items[k] = n; rerender();
+      toast(`Trocado por ${BY_ID[novo].nome}`, { label: 'Desfazer', fn: () => { const j = r.items.indexOf(n); if (j >= 0) r.items[j] = it; if (lembrou && st.settings.evita) { delete st.settings.evita[it.ex]; if (!Object.keys(st.settings.evita).length) delete st.settings.evita; } S.save(); rerender(); } });
+    } });
+  },
   'r-del'(b) {
     const r = rotinaDe(b.dataset.id); const it = r.items[+b.dataset.i]; const ex = BY_ID[it.ex];
     openModal(`<h2>Remover da rotina?</h2>
@@ -4827,7 +4855,7 @@ document.addEventListener('change', (e) => {
     f.text().then(openImport).catch((err) => toast(err.message));
     return;
   }
-  if (t.id === 'imp') {
+  if (t.id === 'imp' || t.id === 'impGate') { // impGate: o restaurar da tela de cadastro (08/12/2026)
     const f = t.files[0]; if (!f) return;
     t.value = '';
     f.text().then((txt) => { bkInfo = S.inspectBackup(txt); openBackupPicker(); }).catch((err) => toast(err.message));
@@ -5212,7 +5240,7 @@ async function usoSituacao() {
   const p = st.body?.profile; const novo = US.emailLimpo(r.email);
   if (p && US.emailOk(novo) && US.emailLimpo(p.email) !== novo) { p.email = novo; S.save(); US.guardar(US.comEmailDaPlanilha(US.ler(), novo)); toast('Seu e-mail foi trocado pelo administrador.'); rerender(); }
 }
-function usoEntrar() { if (US.precisaCadastro(US.ler(), st.body?.profile)) usoGate(); else usoIniciar(); }
+function usoEntrar(aviso = '') { if (US.precisaCadastro(US.ler(), st.body?.profile)) usoGate(aviso); else usoIniciar(); }
 
 /**
  * Confirma um e-mail com o código de 6 números que a planilha manda a ele (eventos "codigo" e "confirmar"). Tela por cima de tudo, com
@@ -5273,6 +5301,8 @@ function usoGate(aviso = '') {
   const d = document.createElement('div'); d.id = 'usogate'; d.className = 'usogate'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'usoT');
   d.innerHTML = `<div class="usobox"><h1 id="usoT">${soCpf ? 'Falta o seu CPF' : jaAceitou ? 'Complete o seu cadastro' : 'Antes de começar'}</h1>
     <p class="usolead"${oculto}>O Ascent Fitness está em fase de teste. Diga quem você é para o André, criador do app, acompanhar como ele está sendo usado.</p>
+    ${aviso === 'backup' ? '<p class="hint usorestok" role="status">Backup restaurado. Confira seus dados, informe o CPF e confirme o e-mail.</p>' : ''}
+    ${jaAceitou ? '' : `<label class="btn block ghost usorest">${ic('file')}Já usei o app: restaurar backup<input type="file" id="impGate" accept="application/json,.json" hidden></label>`}
     <label class="cad-field"${oculto}>Seu nome<input class="cfield" id="usoNome" autocomplete="name" maxlength="40" placeholder="Como você se chama" value="${esc(p.name || '')}"></label>
     <label class="cad-field"${oculto}>Telefone com DDD<input class="cfield" id="usoTel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(11) 91234-5678" value="${esc(US.telefoneBonito(p.phone || ''))}"></label>
     <label class="cad-field"${oculto}>E-mail<input class="cfield" id="usoEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="Seu melhor e-mail" value="${esc(p.email || '')}"></label>

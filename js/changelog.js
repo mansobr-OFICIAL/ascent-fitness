@@ -2,6 +2,13 @@
 // Cada APK novo ganha uma entrada aqui (quem gera o APK copia o "O que entrou" do histórico). A entrada com
 // v: 'proxima' vale para a versão do app que estiver instalada; quem gera o APK troca 'proxima' pelo número.
 export const CHANGELOG = [
+  { v: '1.0.30', itens: [
+    'Cadastro: quem já usou o app pode restaurar um backup na primeira tela, em "Já usei o app: restaurar backup". Treinos, rotinas e perfil voltam, e a tela fica preenchida com o seu nome, telefone e e-mail; só faltam o CPF e a confirmação do e-mail.',
+    'Gráfico de evolução do exercício: toque e arraste o dedo para ver o valor e a data de cada treino.',
+    'Trocar exercício do plano: se você se arrepender, o exercício que saiu aparece em "Voltar para". Voltar ao do plano desfaz a troca.',
+    'Trocar exercício do plano: tocar na foto ou no nome abre o vídeo, sem trocar. A troca só acontece no botão Trocar.',
+    'Editar rotina: cada exercício tem o botão de trocar, além do de remover. Mantém as séries, e o que saiu fica em "Voltar para".',
+  ] },
   { v: '1.0.29', itens: [
     'Abertura: no final, o logo sobe e pousa no logo ao lado do "Olá" do Início, em vez de virar o cume da foto. Fica certo com qualquer cume ou pedra.',
     'Cadastro: cada e-mail vale para uma conta só. Se o seu e-mail já estiver em outra conta, o app avisa e deixa você falar com o administrador.',
