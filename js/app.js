@@ -154,7 +154,7 @@ const dstr = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', mo
 const kfmt = (n) => (n >= 1000 ? `${(Math.round(n / 100) / 10).toLocaleString('pt-BR')}k` : String(Math.round(n)));
 const DAY = E.DAY;
 
-const APP_VERSION = '1.0.30'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
+const APP_VERSION = '1.0.40'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
 window.APP_VERSION_BOOT = 'v' + APP_VERSION;
 let st = S.load();
 if (HI.linkRoutines(st.sessions, st.routines)) S.save(); // treinos importados antes (sem rotina) passam a contar como rotina feita

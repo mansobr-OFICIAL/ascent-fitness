@@ -2,6 +2,11 @@
 // Cada APK novo ganha uma entrada aqui (quem gera o APK copia o "O que entrou" do histórico). A entrada com
 // v: 'proxima' vale para a versão do app que estiver instalada; quem gera o APK troca 'proxima' pelo número.
 export const CHANGELOG = [
+  { v: '1.0.40', itens: [
+    'Exercício novo: abdução de quadril na polia, para abrir a perna (abdutores e glúteo) sem a cadeira.',
+    'Fotos novas que mostram o exercício certo: wall ball (agachar com a bola e lançar no alvo da parede), balanço com kettlebell com as duas mãos e flexão pike. Antes elas mostravam outro exercício.',
+    'Nome corrigido: o exercício com elástico que leva a perna para o lado aparecia como "Adução de quadril com elástico". Agora é "Abdução de quadril com elástico" e conta para os abdutores e o glúteo.',
+  ] },
   { v: '1.0.30', itens: [
     'Cadastro: quem já usou o app pode restaurar um backup na primeira tela, em "Já usei o app: restaurar backup". Treinos, rotinas e perfil voltam, e a tela fica preenchida com o seu nome, telefone e e-mail; só faltam o CPF e a confirmação do e-mail.',
     'Gráfico de evolução do exercício: toque e arraste o dedo para ver o valor e a data de cada treino.',

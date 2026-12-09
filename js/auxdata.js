@@ -196,7 +196,7 @@ export const PADROES_AUX = [
     ids: ids(`Step-up_with_Knee_Raise`) },
   { k: 'abrir-e-fechar-a-perna', fonte: 'mecanica',
     w: { gluteos: w(0.5, 'C', 0.6, 'C'), posterior: w(0.2, 'C', 0.3, 'C') },
-    ids: ids(`Thigh_Abductor Thigh_Adductor`) },
+    ids: ids(`Thigh_Abductor Thigh_Adductor extra-abducao-quadril-polia Band_Hip_Adductions`) },
   { k: 'arrastar-e-carregar', fonte: 'mecanica',
     w: { gluteos: w(0.5, 'C', 0.7, 'C'), posterior: w(0.3, 'C', 0.5, 'C'), panturrilha: w(0.3, 'C', 0.6, 'C'),
          peito: w(0.1, 'C', 0.4, 'C'), triceps: w(0.1, 'C', 0.4, 'C'), adutores: w(0.2, 'C', 0.4, 'C'),
