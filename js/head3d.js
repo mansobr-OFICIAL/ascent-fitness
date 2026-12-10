@@ -13,7 +13,7 @@ import * as store from './headstore.js';
 export const PROFILE = 'masculino';
 // Cabeças padrão embarcadas no app, por avatar: { masculino: 'data/heads/masculino.glb' }. O André autorizou colocar o
 // rosto dele como padrão (27/11/2026, ver docs/rosto-3d.md); a cabeça importada no aparelho continua tendo prioridade.
-export const EMBEDDED = {};
+export const EMBEDDED = { masculino: 'data/heads/masculino.glb' };
 
 let R = null; // { THREE, body, meshes, mats, makeMaterial, paint, request, onShape }
 let cur = null; // { m: geometria no sistema do modelo, fit, adjust, name, tris, source }

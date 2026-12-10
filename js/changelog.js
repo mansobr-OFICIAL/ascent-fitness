@@ -2,6 +2,11 @@
 // Cada APK novo ganha uma entrada aqui (quem gera o APK copia o "O que entrou" do histórico). A entrada com
 // v: 'proxima' vale para a versão do app que estiver instalada; quem gera o APK troca 'proxima' pelo número.
 export const CHANGELOG = [
+  { v: '1.0.41', itens: [
+    'Fotos novas em cinco exercícios: rosca direta com barra, rosca direta com halteres, desenvolvimento sentado com halteres, remada unilateral com halter e crucifixo na polia (crossover).',
+    'Nomes corrigidos para bater com as fotos: Elevação alternada de joelhos na barra (antes "Corridas de velocidade"), Pullover na polia no banco inclinado, Remada alta com halteres, Elevação de perna para trás em pé, Abdominal completo (sit-up) e quatro alongamentos com parceiro ou de punho que tinham nome de exercício de força.',
+    'Fotos novas em 82 exercícios: os que não tinham foto (pranchas, burpee, dorsiflexões, halos), os que mostravam outro exercício ou outro equipamento (thrusters, snatch com halter, pés na barra) e os levantamentos que só mostravam o começo (clean, snatch, jerk, push press, kettlebell). Os mais complexos, como o arremesso e o muscle-up, mostram o movimento em três fotos.',
+  ] },
   { v: '1.0.40', itens: [
     'Exercício novo: abdução de quadril na polia, para abrir a perna (abdutores e glúteo) sem a cadeira.',
     'Fotos novas que mostram o exercício certo: wall ball (agachar com a bola e lançar no alvo da parede), balanço com kettlebell com as duas mãos e flexão pike. Antes elas mostravam outro exercício.',

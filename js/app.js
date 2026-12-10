@@ -154,7 +154,7 @@ const dstr = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', mo
 const kfmt = (n) => (n >= 1000 ? `${(Math.round(n / 100) / 10).toLocaleString('pt-BR')}k` : String(Math.round(n)));
 const DAY = E.DAY;
 
-const APP_VERSION = '1.0.40'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
+const APP_VERSION = '1.0.41'; // manter igual ao versionName em android/app/build.gradle (scripts/build-apk.sh confere)
 window.APP_VERSION_BOOT = 'v' + APP_VERSION;
 let st = S.load();
 if (HI.linkRoutines(st.sessions, st.routines)) S.save(); // treinos importados antes (sem rotina) passam a contar como rotina feita
@@ -446,7 +446,7 @@ const lastRec = (exId) => {
 const lastLine = (ex) => `<span class="lt">${esc(UV.lastText(lastRec(ex.id), ex))}</span>`;
 const ph = (ex) => `<span class="ph">${esc((ex.nome[0] || '?').toUpperCase())}</span>`;
 const thumb = (ex, cls = '') => `<span class="ethumb ${cls}">${ex.imgs ? `<img loading="lazy" src="${img(ex, 0)}" alt="">` : ph(ex)}</span>`;
-const animBox = (ex) => (!ex.imgs ? `<div class="anim">${ph(ex)}</div>` : `<div class="anim"><img src="${img(ex, 0)}" alt="${esc(ex.nome)}">${ex.imgs > 1 ? `<img class="b" src="${img(ex, 1)}" alt="">` : ''}</div>`);
+const animBox = (ex) => (!ex.imgs ? `<div class="anim">${ph(ex)}</div>` : `<div class="anim"${ex.imgs > 2 ? ' data-n="3"' : ''}><img src="${img(ex, 0)}" alt="${esc(ex.nome)}">${ex.imgs > 1 ? `<img class="b" src="${img(ex, 1)}" alt="">` : ''}${ex.imgs > 2 ? `<img class="c" src="${img(ex, 2)}" alt="">` : ''}</div>`); // 3 quadros: exercícios complexos com fotos próprias (09/12/2026)
 
 function exRow(ex, action) {
   const add = action === 'open-ex' ? `<button class="exadd" data-action="ex-to-routine" data-id="${esc(ex.id)}" aria-label="Incluir ${esc(ex.nome)} em uma rotina">${ic('plus')}</button>` : '';
@@ -3036,7 +3036,10 @@ function restartAnim() {
   clearInterval(anim.timer);
   anim.timer = setInterval(() => {
     if (anim.paused) return;
-    document.querySelectorAll('div.anim').forEach((el) => el.classList.toggle('sb'));
+    document.querySelectorAll('div.anim').forEach((el) => { // 2 quadros: alterna; 3 quadros (data-n): 1º, 2º, 3º e volta
+      if (el.dataset.n !== '3') { el.classList.toggle('sb'); return; }
+      const f = ((+el.dataset.f || 0) + 1) % 3; el.dataset.f = f; el.classList.toggle('sb', f > 0); el.classList.toggle('sc', f === 2);
+    });
   }, anim.ms);
 }
 

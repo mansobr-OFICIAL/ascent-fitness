@@ -148,6 +148,8 @@ details.card summary { cursor: pointer; font-weight: 600; }
 .anim img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity .25s; }
 .anim img.b { opacity: 0; }
 .anim.sb img.b { opacity: 1; }
+.anim img.c { opacity: 0; }
+.anim.sc img.c { opacity: 1; }
 .animwrap { position: relative; border-radius: var(--r); overflow: hidden; background: #fff; aspect-ratio: 4 / 3; margin-bottom: 12px; }
 .actrl { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 8px; }
 .actrl .chip { background: color-mix(in srgb, var(--bg) 80%, transparent); color: #fff; border: 0; min-width: 48px; }

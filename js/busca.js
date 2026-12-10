@@ -47,7 +47,6 @@ export const CARDIO_EXTRA = new Set([
   728, // Caminhada aranha
   733, // Salto dividido
   789, // Salto estrela
-  866, // Corridas de velocidade (wind sprints)
   878, // Burpee
 ]);
 /** É cardio para a busca: a categoria da base ou a lista acima. */
