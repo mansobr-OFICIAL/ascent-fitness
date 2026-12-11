@@ -1,13 +1,1 @@
-// Pacotes de imagens do Início (05/12/2026): cada cume e cada pedra pertence a exatamente um pacote, para a tela agrupar.
-import { CENAS, PEDRAS } from './cumes.js';
-import { COMUNS, NOVOS } from './colecao.js';
-import * as PD from './pedras.js';
-
-export const PACOTES = [
-  { id: 'cumes', nome: 'Cumes', itens: COMUNS.filter((k) => Object.hasOwn(CENAS, k)) },
-  { id: 'cumes-premium', nome: 'Cumes Premium', itens: NOVOS.map((x) => x[0]).filter((k) => Object.hasOwn(CENAS, k)) },
-  { id: 'pedras', nome: 'Pedras do Wod', itens: PD.COMUNS.filter((k) => Object.hasOwn(PEDRAS, k)) },
-  { id: 'pedras-premium', nome: 'Pedras Premium', itens: PD.PREMIUM.filter((k) => Object.hasOwn(PEDRAS, k)) },
-];
-/** O id do pacote do cume ou da pedra `k`, ou null. */
-export const pacoteDe = (k) => PACOTES.find((p) => p.itens.includes(k))?.id ?? null;
+import{CENAS as e,PEDRAS as s}from"./cumes.js";import{COMUNS as m,NOVOS as i}from"./colecao.js";import*as r from"./pedras.js";export const PACOTES=[{id:"cumes",nome:"Cumes",itens:m.filter(s=>Object.hasOwn(e,s))},{id:"cumes-premium",nome:"Cumes Premium",itens:i.map(e=>e[0]).filter(s=>Object.hasOwn(e,s))},{id:"pedras",nome:"Pedras do Wod",itens:r.COMUNS.filter(e=>Object.hasOwn(s,e))},{id:"pedras-premium",nome:"Pedras Premium",itens:r.PREMIUM.filter(e=>Object.hasOwn(s,e))}];export const pacoteDe=e=>PACOTES.find(s=>s.itens.includes(e))?.id??null;
