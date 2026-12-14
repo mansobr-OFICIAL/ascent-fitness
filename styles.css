@@ -2307,6 +2307,8 @@ header.top.ttop { margin-bottom: 8px; }
 @media (max-height: 660px) { .wfit .dmain { padding: 1px 4px 1px 8px; } .wfit .bthumb.dt { width: 32px; } .wfit .days { gap: 4px; } .wfit .explore { margin-top: 6px; padding: 6px 12px; } .wfit .di small { display: none; } }
 /* dia feito com um treino salvo como rotina nova no fim: o nome do que foi feito, no lugar dos números da rotina (01/12/2026); não some na tela baixa */
 .di small.dcomo, .wfit .di small.dcomo { display: block; color: rgb(var(--gold-rgb)); font-weight: 600; }
+.dpcria { margin: 10px 0 6px; } /* Criar rotina na folha do dia (13/12/2026) */
+.di b small.dmais { display: inline; font-size: .78em; font-weight: 700; opacity: .7; } /* dia com mais de um treino (13/12/2026) */
 
 /* ---------- Exercícios: filtro de categoria no estilo do app (22/11/2026) ---------- */
 .catbtn { appearance: none; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: 600 .88rem var(--fb); cursor: pointer; text-align: left; }
@@ -3135,6 +3137,17 @@ button.cad-exb { cursor: pointer; }
 /* 26/11/2026: card do exercício recolhido no treino (nome, séries e última série; tocar abre) */
 .card.entry.coll { padding: 8px 10px; scroll-margin-top: calc(134px + env(safe-area-inset-top, 0px)); }
 .card.entry.coll .top-ex { margin-bottom: 0; gap: 8px; }
+/* arrastar o card recolhido para a esquerda (js/deslizarcard.js): Trocar e Excluir atrás do card; a maior vale ao soltar */
+.card.entry.coll { position: relative; overflow: hidden; touch-action: pan-y; }
+.card.entry.coll .top-ex { position: relative; z-index: 1; }
+.coll .swbar { position: absolute; top: 0; bottom: 0; right: 0; width: 0; display: none; }
+.coll.swiping .swbar { display: flex; }
+.coll .swbar > span { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; overflow: hidden; white-space: nowrap; font-size: .78rem; font-weight: 800; letter-spacing: .03em; opacity: .55; transition: opacity .12s; }
+.coll .swbar > span b, .coll .swbar > span svg { display: none; }
+.coll .swbar > span.larga b, .coll .swbar > span.larga svg { display: block; }
+.coll .swbar > span.vai { opacity: 1; }
+.coll .swbar .swt { background: var(--accent); color: var(--accent-ink); }
+.coll .swbar .swx { background: var(--bad); color: #1b0b0b; }
 .coll .collmain { appearance: none; background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
 .coll .collmain .ethumb { width: 44px; height: 44px; border-radius: 10px; }
 .coll .collt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
