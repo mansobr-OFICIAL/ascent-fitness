@@ -275,7 +275,18 @@ nav a.on { font-weight: 700; }
 dialog { border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--text); width: min(560px, calc(100vw - 24px)); max-height: 82vh; padding: 16px; }
 dialog::backdrop { background: rgba(0, 0, 0, .65); }
 .plist { max-height: 54vh; overflow-y: auto; }
-#toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav) + 150px + env(safe-area-inset-bottom)); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 99px; font-weight: 600; font-size: .9rem; z-index: 10; max-width: calc(100vw - 32px); text-align: center; }
+/* Aviso com a cara do app (15/12/2026; antes era uma pílula da cor do texto, "parece mensagem do sistema"): cartão escuro, ícone na cor do tipo */
+#toast { --kc: var(--accent); position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav) + 150px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); padding: 10px 16px 10px 10px; border-radius: 16px; background: color-mix(in srgb, var(--surface2) 94%, var(--kc)); color: var(--text); border: 1px solid color-mix(in srgb, var(--kc) 45%, var(--line)); box-shadow: 0 12px 32px rgba(0, 0, 0, .5); font-weight: 600; font-size: .92rem; line-height: 1.25; z-index: 10; text-align: left; pointer-events: none; }
+#toast[hidden] { display: none; }
+#toast::before { content: '✓'; flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--kc); color: var(--accent-ink); font: 800 .85rem/1 var(--fb); }
+#toast[data-k=rec] { --kc: var(--gold, #f5c542); } #toast[data-k=rec]::before { content: '★'; color: #1a1405; }
+#toast[data-k=warn], #toast[data-k=wodbad] { --kc: var(--bad); } #toast[data-k=warn]::before { content: '!'; color: #fff; }
+#toast .ts { display: block; color: var(--muted); font-weight: 600; font-size: .82rem; }
+/* faixa de rodada do Wod: grande, no meio da tela, para ler de longe */
+#toast.wodfx { flex-direction: column; gap: 2px; align-items: center; text-align: center; bottom: auto; top: 38%; padding: 14px 26px 12px; border-width: 2px; border-color: var(--kc); background: color-mix(in srgb, var(--bg-deep) 88%, var(--kc)); }
+#toast.wodfx::before { display: none; }
+#toast.wodfx .tt { font: 400 2.3rem/1 var(--fd); text-transform: uppercase; letter-spacing: .02em; color: var(--kc); }
+#toast.wodfx .ts { font-size: 1rem; color: var(--text); }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .ph { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--surface3), var(--surface)); color: var(--accent); font-family: var(--fd); font-weight: 800; font-size: 1.4rem; }
@@ -708,7 +719,7 @@ body.has-bar #webupd { bottom: calc(var(--nav) + 84px + env(safe-area-inset-bott
 #webupd span { line-height: 1.2; min-width: 0; }
 #webupd .btn.small { min-height: 32px; padding: 4px 12px; white-space: nowrap; flex: none; }
 /* aviso com ação (Desfazer) */
-#toast.act { display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; pointer-events: auto; }
+#toast.act { gap: 12px; padding: 8px 8px 8px 10px; pointer-events: auto; }
 .tundo { appearance: none; border: 0; border-radius: 99px; padding: 9px 16px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 800; cursor: pointer; }
 
 /* ---------- nível e conquistas ---------- */
@@ -1139,7 +1150,52 @@ header.top { position: sticky; top: 0; z-index: 8; margin: calc(-14px - env(safe
 .wodn { width: 26px; height: 26px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--surface3); font: 700 .8rem var(--fb); }
 .wodrow.next .wodn { background: var(--accent); color: var(--accent-ink); }
 .srow.wset { grid-template-columns: 1fr 1fr 56px; margin: 0; }
+/* Wod ativo (André, 15/12/2026): o exercício da vez tem o ✓ numa coluna da altura do cartão, para acertar de longe e cansado */
+.wodrow.wa-cur { position: relative; overflow: hidden; min-height: 112px; padding: 12px calc(max(88px, 26%) + 12px) 12px 12px; align-items: stretch; gap: 8px; color: var(--text); font-size: inherit; } /* .next genérica (linha ~619) mexe no padding e no alinhamento */
+.wa-cur .srow.wset { grid-template-columns: 1fr 1fr auto; position: static; }
+.wa-cur .top-ex { min-width: 0; max-width: 100%; align-self: stretch; gap: 6px; }
+.wa-cur .top-ex .icon { width: 32px; height: 36px; }
+.wa-cur .top-ex .wodn { display: none; }
+.wa-cur .top-ex .ethumb { width: 52px; height: 52px; }
+.wa-cur .top-ex > .grow { min-width: 0; }
+.wa-cur .exname { font-size: 1rem; line-height: 1.2; }
+.wa-cur .wf input { height: 34px; min-height: 0; padding: 4px 8px; font-size: 1rem; }
+.wa-cur .srow.wset .chk { position: absolute; top: 0; right: 0; bottom: 0; width: max(88px, 26%); height: auto; border: 0; border-radius: 0; background: var(--accent); color: var(--accent-ink); font-size: 2.4rem; font-weight: 800; }
+.wa-cur .srow.wset.done .chk { background: var(--good); }
 .wf { display: flex; flex-direction: column; gap: 2px; font-size: .72rem; color: var(--muted); }
+/* Wod ativo: faixa fixa (na .wstick) com tipo e rodada, o tempo grande e o título; a barra de Finalizar fica mais baixa */
+.wstick.wa-on .wbar { padding-top: calc(6px + env(safe-area-inset-top, 0px)); padding-bottom: 4px; }
+.wstick.wa-on .wbar .wl > small { display: none; }
+.wstick.wa-on .wbar .wtime { font-size: 1.1rem; }
+.wstick.wa-on .wbar .pausebtn { width: 34px; height: 34px; }
+.wa-strip { padding: 0 16px 5px; }
+.wa-l1 { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.wa-kind { font: 800 .74rem var(--fb); letter-spacing: .06em; color: var(--muted); white-space: nowrap; }
+.wa-t { font-size: 1.9rem; line-height: 1; font-variant-numeric: tabular-nums; text-align: center; }
+.wa-strip, .wodrow.wa-cur { --fim: 0; }
+.wa-strip { background: color-mix(in srgb, var(--bad) calc(var(--fim) * 55%), transparent); transition: background-color .4s linear; }
+.wodrow.wa-cur { background: color-mix(in srgb, var(--bad) calc(var(--fim) * 45%), var(--surface)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--bad) calc(var(--fim) * 100%), var(--accent)); transition: background-color .4s linear, box-shadow .4s linear; }
+.wa-via svg { display: block; width: 100%; height: 22px; margin-top: 1px; overflow: visible; }
+.wa-monte { fill: color-mix(in srgb, var(--accent) 12%, var(--surface2)); }
+.wa-rota { fill: none; stroke: color-mix(in srgb, var(--muted) 70%, transparent); stroke-width: 1.6; stroke-dasharray: 2 2.5; vector-effect: non-scaling-stroke; }
+.wa-feito { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke-dasharray .5s var(--ease); }
+.wa-flag { fill: var(--accent); stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.wa-eu { fill: var(--accent); stroke: var(--bg-deep); stroke-width: 2; vector-effect: non-scaling-stroke; transition: cx .5s var(--ease), cy .5s var(--ease); }
+html.motion .wa-eu { animation: waPulso 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes waPulso { 50% { transform: scale(1.35); } }
+html.motion .wa-topo .wa-feito { animation: waTopo 1.2s ease 1; }
+@keyframes waTopo { 50% { stroke: var(--gold, #f5c542); filter: drop-shadow(0 0 6px var(--accent)); } }
+html.motion .wa-tit.troca { animation: waTroca .5s var(--ease) both; }
+@keyframes waTroca { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { html.motion .wa-eu, html.motion .wa-topo .wa-feito, html.motion .wa-tit.troca { animation: none; } }
+/* relatório "Seu Wod" no cartão de fim (15/12/2026) */
+.wa-rel { margin: 10px 0; padding: 12px 14px; border-radius: var(--r); background: var(--surface2); }
+.wa-rel .sechead { margin: 0; }
+.wa-rel > .row .wa-tit { font: 400 1.1rem var(--fd); text-transform: uppercase; }
+.wa-nums { margin: 8px 0 6px; }
+.wa-item { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.wa-item small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wa-tit { justify-self: end; font: 700 .8rem var(--fb); color: var(--accent); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .wodclock { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; border-radius: 12px; background: var(--surface3); }
 .wodclock b { font-size: 2.2rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .wodclock.fin b { color: var(--accent); }
@@ -1177,6 +1233,9 @@ header.top { position: sticky; top: 0; z-index: 8; margin: calc(-14px - env(safe
 .wodclock.over .wodlimit { color: var(--bad); font-weight: 700; }
 .wodgo { font-size: 1.2rem; text-transform: uppercase; letter-spacing: .08em; }
 .wodres { margin: 8px 0 0; }
+#wa-dim { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, var(--wa-nivel, .75)); } /* Wod ativo: tela escura; só a contagem 3-2-1 (90) fica por cima */
+html.motion #wa-dim:not([hidden]) { animation: waDim .6s ease both; }
+@keyframes waDim { from { opacity: 0; } }
 .wodcount { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(0, 0, 0, .78); color: #fff; font: 800 7rem var(--fd); text-transform: uppercase; }
 .wodcount.go { font-size: 3.4rem; color: var(--accent); }
 .wodtag { font: 800 .7rem var(--fd); letter-spacing: .1em; color: var(--accent-ink); background: var(--accent); padding: 2px 8px; border-radius: 999px; }
@@ -2307,6 +2366,16 @@ header.top.ttop { margin-bottom: 8px; }
 @media (max-height: 660px) { .wfit .dmain { padding: 1px 4px 1px 8px; } .wfit .bthumb.dt { width: 32px; } .wfit .days { gap: 4px; } .wfit .explore { margin-top: 6px; padding: 6px 12px; } .wfit .di small { display: none; } }
 /* dia feito com um treino salvo como rotina nova no fim: o nome do que foi feito, no lugar dos números da rotina (01/12/2026); não some na tela baixa */
 .di small.dcomo, .wfit .di small.dcomo { display: block; color: rgb(var(--gold-rgb)); font-weight: 600; }
+/* Rotina > Semana (15/12/2026): corpo retrátil no topo com o mapa de calor da semana (mesmo desenho do Músculos direcionados do treino) */
+.targets.wkcorpo { z-index: 4; margin: 0 0 8px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid rgba(255, 255, 255, .04); }
+.wkcorpo .tghead { padding: 6px 10px 6px 12px; }
+.wkcorpo .tgtext { flex-wrap: nowrap; align-items: baseline; overflow: hidden; } .wkcorpo .tgtext b { flex: none; font-size: .9rem; white-space: nowrap; }
+.wkcorpo .tgtext small { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wkcorpo .tghead[aria-expanded="true"] { border-bottom: 1px solid var(--line); }
+.targets.wkcorpo .tgdetail { --tgh: calc(100dvh - var(--nav) - 190px - env(safe-area-inset-top, 0px)); top: calc(100% - 1px); left: -1px; right: -1px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r-sm) var(--r-sm); }
+@media (max-height: 715px) { .wkcorpo .tghead { padding: 4px 12px; } .targets.wkcorpo { margin-bottom: 6px; } }
+.banner + .wfit .wkcorpo .tghead { padding: 3px 10px 3px 12px; } .banner + .wfit .targets.wkcorpo { margin-bottom: 5px; } .banner + .wfit .wsum { margin-bottom: 4px; } .banner + .wfit .days .grip { height: 36px; } .banner + .wfit .bthumb.dt { width: 34px; } .banner + .wfit .di :is(b, small) { line-height: 1.15; } /* com o aviso dos nomes (uma vez só) */
+@media (max-height: 715px) { .banner + .wfit .days .grip { height: 32px; } }
 .dpcria { margin: 10px 0 6px; } /* Criar rotina na folha do dia (13/12/2026) */
 .di b small.dmais { display: inline; font-size: .78em; font-weight: 700; opacity: .7; } /* dia com mais de um treino (13/12/2026) */
 
